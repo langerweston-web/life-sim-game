@@ -1,0 +1,1659 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Life Sim Game HTML — 10,000 Tiny Sims, Bigger World</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Avenir Next", "Trebuchet MS", system-ui, -apple-system, sans-serif;
+    background: #0b2e2a; color: #eefaf3;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #app { position: fixed; inset: 0; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #game:active { cursor: grabbing; }
+  #game.armed { cursor: crosshair; }
+
+  .glass {
+    background: rgba(8, 38, 34, .88);
+    border: 1px solid rgba(140, 255, 190, .22);
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    backdrop-filter: blur(8px);
+  }
+
+  /* ---------- top HUD ---------- */
+  #hud {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    pointer-events: none; z-index: 5;
+  }
+  #hud > * { pointer-events: auto; }
+  .plumbob {
+    width: 22px; height: 22px; flex: 0 0 auto; margin: 0 2px;
+    background: linear-gradient(135deg, #b6ff5e, #2fd35f 60%, #159947);
+    transform: rotate(45deg) scaleY(1.35);
+    border-radius: 4px;
+    box-shadow: 0 0 14px rgba(90,255,140,.8);
+    animation: bob 2.2s ease-in-out infinite;
+  }
+  @keyframes bob { 0%,100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+  @media (prefers-reduced-motion: reduce) { .plumbob { animation: none; } }
+  .stat {
+    display: flex; flex-direction: column; line-height: 1.05;
+    padding: 6px 12px; border-radius: 12px; min-height: 40px; justify-content: center;
+  }
+  .stat b { font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat span { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #9fd8ba; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .btnrow { display: flex; gap: 6px; padding: 5px; border-radius: 14px; }
+  button {
+    font: inherit; font-weight: 700; color: #eefaf3;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 10px; min-height: 38px; min-width: 38px; padding: 7px 12px;
+    cursor: pointer; transition: background .15s, transform .1s;
+  }
+  button:hover { background: rgba(255,255,255,.16); }
+  button:active { transform: scale(.96); }
+  button.on { background: #2fd35f; color: #06351a; border-color: #2fd35f; }
+  button:focus-visible { outline: 2px solid #b6ff5e; outline-offset: 2px; }
+
+  /* ---------- help card ---------- */
+  #help {
+    position: absolute; left: 10px; top: 74px; z-index: 4;
+    max-width: 300px; padding: 12px 14px; font-size: 13.5px; line-height: 1.45;
+  }
+  #help h2 { margin: 0 24px 4px 0; font-size: 16px; }
+  #help p { margin: 0; color: #c9ecd8; }
+  #helpClose { position: absolute; top: 6px; right: 6px; min-width: 32px; min-height: 32px; padding: 2px 8px; border-radius: 8px; }
+
+  /* ---------- selected Sim panel ---------- */
+  #panel {
+    position: absolute; right: 10px; top: 74px; z-index: 5;
+    width: 292px; max-height: calc(100% - 190px); overflow-y: auto;
+    padding: 14px; scrollbar-width: thin;
+  }
+  #panel h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 9px; }
+  #avatar {
+    width: 38px; height: 38px; border-radius: 50%; flex: 0 0 auto;
+    display: grid; place-items: center; font-size: 19px; font-weight: 800; color: #06351a;
+    background: #ffd166; border: 3px solid rgba(255,255,255,.5);
+  }
+  #simSub { color: #9fd8ba; font-size: 12.5px; margin: 3px 0 10px; line-height: 1.4; }
+  .moodline { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; }
+  .moodline b { font-variant-numeric: tabular-nums; }
+  .need { display: grid; grid-template-columns: 64px 1fr 30px; align-items: center; gap: 8px; font-size: 12px; margin: 5px 0; }
+  .need .bar { height: 9px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; }
+  .need .fill { height: 100%; border-radius: 99px; background: #2fd35f; transition: width .4s; }
+  .need .val { text-align: right; font-variant-numeric: tabular-nums; color: #c9ecd8; }
+  #brain {
+    margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(182,255,94,.1); border: 1px solid rgba(182,255,94,.25);
+    font-size: 13px; line-height: 1.5;
+  }
+  #brain .t { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #b6ff5e; font-weight: 800; }
+  #brain p { margin: 3px 0; }
+  #brain .dim { color: #9fd8ba; font-size: 12px; }
+  .panelbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .panelbtns button { flex: 1 1 30%; font-size: 12.5px; padding: 7px 6px; }
+  #panelToggle { display: block; margin-left: auto; min-width: 38px; }
+  #panel.collapsed { max-height: 66px; overflow: hidden; }
+  #panel.collapsed > *:not(h2) { display: none; }
+
+  /* ---------- feed + minimap ---------- */
+  #feed {
+    position: absolute; left: 10px; bottom: 172px; z-index: 4;
+    width: 300px; padding: 10px 13px; font-size: 12.5px; line-height: 1.55; color: #c9ecd8;
+  }
+  #feed div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #feed div:first-child { color: #fff; font-weight: 700; }
+  #minimap {
+    position: absolute; left: 10px; bottom: 10px; z-index: 4;
+    width: 220px; height: 150px; border-radius: 12px; cursor: pointer;
+    border: 1px solid rgba(140,255,190,.3); background: #14532d;
+  }
+
+  /* ---------- god bar ---------- */
+  #godbar {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    z-index: 6; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    padding: 7px; max-width: min(97vw, 1060px);
+  }
+  #godbar .glabel {
+    align-self: center; font-size: 10px; font-weight: 800; letter-spacing: .12em;
+    text-transform: uppercase; color: #ffd166; padding: 0 4px;
+  }
+  #godbar button { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 7px 10px; }
+  #godbar button .dot { width: 11px; height: 11px; border-radius: 50%; flex: 0 0 auto; }
+  #godbar button.on { background: #ffd166; color: #4a2f00; border-color: #ffd166; }
+
+  #toast {
+    position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%) translateY(8px);
+    z-index: 7; padding: 9px 16px; border-radius: 99px; font-size: 14px; font-weight: 700;
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; white-space: nowrap;
+    max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 900px) {
+    #feed, #minimap, #help { display: none; }
+    #hud { gap: 5px; top: 6px; left: 6px; right: 6px; }
+    .plumbob { width: 16px; height: 16px; }
+    .stat { padding: 4px 8px; min-height: 34px; border-radius: 10px; }
+    .stat b { font-size: 13px; }
+    .stat span { font-size: 8.5px; }
+    #statFps, #statOut, #statTreasury { display: none; }
+    .btnrow { padding: 3px; gap: 4px; }
+    .btnrow button { min-height: 34px; min-width: 34px; padding: 5px 9px; font-size: 13px; }
+    #panel {
+      left: 10px; right: 10px; width: auto; top: auto;
+      bottom: calc(118px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      max-height: 38vh;
+    }
+
+    #godbar { left: 6px; right: 6px; transform: none; max-width: none; }
+    #godbar .glabel { display: none; }
+    #godbar button { font-size: 12px; padding: 7px 9px; flex: 1 1 21%; justify-content: center; }
+    #toast { bottom: auto; top: 92px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="Tiny city of 10,000 simulated people"></canvas>
+
+  <header id="hud">
+    <div class="plumbob" aria-hidden="true"></div>
+    <div class="stat glass"><b id="statPop">10,000</b><span>Tiny Sims alive</span></div>
+    <div class="stat glass"><b id="statClock">Mon 9:30 AM</b><span>Day 1</span></div>
+    <div class="stat glass" id="statTreasury"><b id="statMoney">$1,000,000</b><span>City treasury</span></div>
+    <div class="stat glass"><b id="statMood">—</b><span>Avg mood</span></div>
+    <div class="stat glass" id="statOut"><b id="statOutVal">—</b><span>Out &amp; about</span></div>
+    <div class="spacer"></div>
+    <div class="btnrow glass" role="group" aria-label="Game speed">
+      <button id="spPause" title="Pause (Space)">❚❚</button>
+      <button id="sp1" class="on">1×</button>
+      <button id="sp2">2×</button>
+      <button id="sp4">4×</button>
+    </div>
+    <div class="btnrow glass" role="group" aria-label="Camera">
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="zoomFit">Whole world</button>
+      <button id="zoomIn" title="Zoom in">+</button>
+    </div>
+  </header>
+
+  <section id="help" class="glass">
+    <button id="helpClose" aria-label="Close help">✕</button>
+    <h2>You're the god of 10,000 tiny Sims</h2>
+    <p>Tiny City just got HUGE — 60 places across the map: a zoo, stadium, beach, harbor, amusement park, airport, forest and mountains. They live, work, eat, sleep and explore on their own AI. Drag to pan, scroll or pinch to zoom, tap any tiny person to inspect their brain — then use your God Powers below.</p>
+  </section>
+
+  <aside id="panel" class="glass" aria-label="Selected Sim">
+    <h2><span id="avatar">M</span><span id="simName">Maya</span>
+      <button id="panelToggle" aria-label="Collapse panel">▾</button></h2>
+    <p id="simSub">—</p>
+    <div class="moodline"><span id="simMood">🙂 Happy</span><b id="simMoney">$0</b></div>
+    <div id="needs"></div>
+    <div id="brain">
+      <div class="t">AI Brain</div>
+      <p id="simThought">Thinking…</p>
+      <p class="dim" id="simGoal"></p>
+      <p class="dim" id="simMemory"></p>
+    </div>
+    <div class="panelbtns">
+      <button data-send="food">Send to eat</button>
+      <button data-send="home">Send home</button>
+      <button data-send="work">Send to work</button>
+      <button data-send="park">Send to park</button>
+      <button data-send="gym">Send to gym</button>
+      <button data-send="fun">Send to fun</button>
+      <button data-send="beach">Send to beach</button>
+      <button data-send="explore">Send exploring</button>
+      <button id="followBtn">Follow</button>
+      <button id="zoomSimBtn">Zoom to Sim</button>
+      <button id="blessSimBtn">Bless them</button>
+    </div>
+  </aside>
+
+  <div id="feed" class="glass" aria-live="polite"></div>
+  <canvas id="minimap" width="440" height="300" aria-label="City minimap — tap to jump"></canvas>
+
+  <nav id="godbar" class="glass" aria-label="God powers">
+    <span class="glabel">God Powers</span>
+    <button data-power="select" class="on"><span class="dot" style="background:#2fd35f"></span>Select</button>
+    <button data-power="bless"><span class="dot" style="background:#b6ff5e"></span>Bless area</button>
+    <button data-power="snacks"><span class="dot" style="background:#ff9f43"></span>Rain snacks</button>
+    <button data-power="money"><span class="dot" style="background:#ffd166"></span>Rain money</button>
+    <button data-power="lightning"><span class="dot" style="background:#ffe93d"></span>Lightning</button>
+    <button data-power="party"><span class="dot" style="background:#ff6bcf"></span>City party</button>
+    <button data-power="home"><span class="dot" style="background:#54c8ff"></span>Call home</button>
+    <button data-power="arrivals"><span class="dot" style="background:#c39bff"></span>New arrivals</button>
+  </nav>
+
+  <div id="toast" class="glass" role="status"></div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   10,000 Tiny Sims — a whole city of AI people in one HTML file.
+   Every person has needs, a job, money, a home, a personality,
+   a goal and a memory. They decide for themselves; you are god.
+   ================================================================ */
+
+// ---------- seeded random (same city every load) ----------
+let seed = 123456789;
+function rnd() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+function rr(a, b) { return a + rnd() * (b - a); }
+function ri(a, b) { return Math.floor(rr(a, b + 1)); }
+function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+// ---------- world layout ----------
+const W = 4400, H = 3000;
+const ROADS_X = [700, 1400, 2100, 2800, 3500], ROADS_Y = [600, 1200, 1800, 2400], ROAD_W = 54;
+
+const POIS = [];
+function poi(type, label, x, y, w, h, color, roof, opts) {
+  const p = Object.assign({ type, label, x, y, w, h, color, roof, inside: true, count: 0 }, opts || {});
+  POIS.push(p); return p;
+}
+const P = {};
+// --- north row: school, offices, hospital, museum, airport ---
+P.school     = poi("school", "Sunny School",        140, 110, 300, 190, "#f6c453", "#d98a2b");
+P.library    = poi("fun",    "Library",             140, 340, 260, 150, "#c39bff", "#7d4fc9");
+P.tech       = poi("work",   "Tech Office",         820, 110, 290, 190, "#7cc7ff", "#3a7bd5");
+P.university = poi("work",   "University",          820, 340, 320, 160, "#a8c8ec", "#4a6fa5");
+P.office     = poi("work",   "Office Towers",      1520, 100, 330, 220, "#9fd8e8", "#2e6f8e");
+P.bank       = poi("work",   "Bank",               1520, 360, 250, 140, "#cfe8c9", "#4f8a4a");
+P.hospital   = poi("work",   "Hospital",           2220, 110, 330, 200, "#ffffff", "#e05252", { kind: "hospital" });
+P.pharmacy   = poi("work",   "Pharmacy",           2220, 350, 250, 140, "#d9f2e4", "#2a9d6f");
+P.museum     = poi("fun",    "Museum",             2920, 110, 320, 200, "#e8d9b8", "#a8894f");
+P.observatory= poi("fun",    "Observatory",        2920, 350, 280, 150, "#b8c4e8", "#3a4a8e", { kind: "observatory" });
+P.airport    = poi("work",   "Airport",            3620, 110, 400, 200, "#cfd8dc", "#607d8b", { inside: false, outdoor: true, kind: "airport" });
+P.train      = poi("work",   "Train Station",      3620, 350, 360, 150, "#e8c9a8", "#8e5a2e", { inside: false, outdoor: true, kind: "station" });
+// --- food street, mall, park, zoo, lake ---
+P.cafe       = poi("food",   "Café",                140, 700, 240, 160, "#ffb27d", "#c96a2e");
+P.pizza      = poi("food",   "Pizza Place",         420, 700, 220, 160, "#ffab91", "#c94f30");
+P.bakery     = poi("food",   "Bakery",              140, 900, 240, 160, "#ffc4a3", "#b96a45");
+P.icecream   = poi("food",   "Ice Cream Shop",      420, 900, 220, 160, "#ffd9ec", "#e87bb0");
+P.mall       = poi("shop",   "Mall",                820, 700, 350, 230, "#ff9ecb", "#c94f8e");
+P.cinema     = poi("fun",    "Cinema",              820, 970, 300, 150, "#8e7bff", "#4b3a9e");
+P.restaurant = poi("food",   "Restaurant",         1520, 700, 290, 180, "#ffd166", "#d19a1f");
+P.sushi      = poi("food",   "Sushi Bar",          1840, 700, 210, 180, "#b8e8e0", "#2a7f76");
+P.foodtrucks = poi("food",   "Food Truck Plaza",   1520, 920, 520, 190, "#f2ddab", "#c9971c", { inside: false, outdoor: true, kind: "plaza" });
+P.park       = poi("park",   "Central Park",       2180, 660, 560, 470, "#57b368", "#3d8b4f", { inside: false, outdoor: true, kind: "park" });
+P.zoo        = poi("fun",    "Zoo",                2900, 660, 540, 470, "#8fbf6f", "#5a8a42", { inside: false, outdoor: true, kind: "zoo" });
+P.lake       = poi("lake",   "Mirror Lake",        3580, 660, 700, 470, "#4db8e8", "#2a7fb8", { inside: false, outdoor: true, kind: "lake" });
+// --- shops, arts, gym, hall, stadium, beach ---
+P.market     = poi("shop",   "Market",              140,1300, 290, 190, "#ffe29a", "#c9971c");
+P.garden     = poi("shop",   "Garden Center",       460,1300, 200, 190, "#b8e0a8", "#4f8a3a");
+P.petshop    = poi("shop",   "Pet Shop",            140,1530, 260, 160, "#ffd9b8", "#c97a3a");
+P.bookstore  = poi("shop",   "Bookstore",           430,1530, 220, 160, "#d9c9f2", "#6f4fa5");
+P.studio     = poi("work",   "Art Studio",          820,1300, 270, 180, "#f2a7ff", "#a34fc0");
+P.bowling    = poi("fun",    "Bowling Alley",      1130,1300, 220, 180, "#a8d8f0", "#3a7bd5");
+P.theater    = poi("fun",    "Theater",             820,1520, 330, 180, "#e8a8b8", "#9e2e4f");
+P.gym        = poi("gym",    "Gym",                1520,1300, 290, 190, "#7be495", "#2e9e57");
+P.yoga       = poi("gym",    "Yoga Studio",        1840,1300, 210, 170, "#d9f2d9", "#5aa469");
+P.spa        = poi("hygiene","Spa & Baths",        1520,1530, 280, 170, "#8ef0e4", "#2a9d8f");
+P.arcade     = poi("fun",    "Arcade",             1840,1510, 210, 180, "#6be8ff", "#1f8fb8");
+P.hall       = poi("social", "Community Hall",     2220,1300, 310, 190, "#ffb3b3", "#c05a5a");
+P.toyshop    = poi("shop",   "Toy Shop",           2560,1300, 200, 190, "#ffe89a", "#e08a1f");
+P.nightclub  = poi("social", "Nightclub",          2220,1530, 280, 170, "#4a3a7a", "#2a1f52");
+P.stadium    = poi("fun",    "Stadium",            2900,1270, 540, 460, "#5b7fa6", "#3a5a7f", { inside: false, outdoor: true, kind: "stadium" });
+P.beach      = poi("beach",  "Sunny Beach",        3580,1270, 700, 460, "#f2ddab", "#2a8fd0", { inside: false, outdoor: true, kind: "beach" });
+// --- services, farm, dog & skate parks, waterpark, amusement park, harbor ---
+P.fire       = poi("work",   "Fire Station",        140,1900, 290, 190, "#ffb3a8", "#c93a2e");
+P.police     = poi("work",   "Police Station",      140,2130, 290, 180, "#a8c4e8", "#2e4a7f");
+P.factory    = poi("work",   "Factory",             820,1900, 350, 210, "#cfc4b8", "#7a6a55");
+P.postoffice = poi("work",   "Post Office",         820,2150, 290, 160, "#f2e2c9", "#a87a3a");
+P.farm       = poi("farm",   "Sunny Farm",         1500,1880, 550, 450, "#a8d86f", "#6aa84f", { inside: false, outdoor: true, kind: "farm" });
+P.dogpark    = poi("park",   "Dog Park",           2180,1880, 270, 220, "#6fbf7a", "#3d8b4f", { inside: false, outdoor: true, kind: "dog" });
+P.skatepark  = poi("fun",    "Skate Park",         2480,1880, 260, 220, "#b8bcc2", "#6a7078", { inside: false, outdoor: true, kind: "skate" });
+P.waterpark  = poi("pool",   "Waterpark",          2180,2140, 560, 200, "#a8e4f7", "#2a8fd0", { inside: false, outdoor: true, kind: "pool" });
+P.amusement  = poi("fun",    "Amusement Park",     2900,1880, 540, 450, "#f7d9ec", "#c94f8e", { inside: false, outdoor: true, kind: "amusement" });
+P.harbor     = poi("harbor", "Harbor & Marina",    3580,1880, 700, 450, "#4db8e8", "#2a7fb8", { inside: false, outdoor: true, kind: "harbor" });
+// --- forest, mountains, castle, markets, aquarium, pier ---
+P.forest     = poi("park",   "Pine Forest Camp",    120,2480, 520, 450, "#2e6b3e", "#1f4a2a", { inside: false, outdoor: true, kind: "forest" });
+P.mountain   = poi("park",   "Mountain Lookout",    800,2480, 540, 450, "#7fae7a", "#5a7a55", { inside: false, outdoor: true, kind: "mountain" });
+P.castle     = poi("fun",    "Old Castle",         1520,2520, 320, 230, "#c9c2b8", "#7a7268", { kind: "castle" });
+P.greenhouse = poi("fun",    "Greenhouse",         1520,2780, 280, 150, "#c9f2d9", "#3a9d6f", { kind: "greenhouse" });
+P.farmers    = poi("food",   "Farmers Market",     2220,2520, 310, 190, "#b8e986", "#6aa84f");
+P.chocolate  = poi("food",   "Chocolate Shop",     2560,2520, 200, 190, "#d9a878", "#7a4a2b");
+P.tacos      = poi("food",   "Taco Stand",         2220,2750, 250, 160, "#ffd98a", "#d17a1f");
+P.aquarium   = poi("fun",    "Aquarium",           2920,2520, 330, 210, "#8ad4f2", "#1f6f9e");
+P.science    = poi("fun",    "Science Center",     2920,2770, 300, 160, "#c9d9f2", "#3a5a9e");
+P.pier       = poi("social", "Ocean Pier",         3580,2480, 700, 450, "#4db8e8", "#2a7fb8", { inside: false, outdoor: true, kind: "pier" });
+
+const BY_TYPE = {};
+for (const p of POIS) (BY_TYPE[p.type] = BY_TYPE[p.type] || []).push(p);
+
+function onRoad(x, y, pad) {
+  for (const rx of ROADS_X) if (Math.abs(x - rx) < ROAD_W / 2 + pad) return true;
+  for (const ry of ROADS_Y) if (Math.abs(y - ry) < ROAD_W / 2 + pad) return true;
+  return false;
+}
+function inPoi(x, y, pad) {
+  for (const p of POIS) if (x > p.x - pad && x < p.x + p.w + pad && y > p.y - pad && y < p.y + p.h + pad) return true;
+  return false;
+}
+
+// houses fill the blocks between roads and landmarks
+const ROOFS = ["#c95d4f", "#b8543f", "#d98a5a", "#8a6fb8", "#4f7fb8", "#5aa469", "#c94f8e", "#7a5c3e"];
+const houses = [];
+for (let gy = 70; gy < H - 60; gy += 56) {
+  for (let gx = 70; gx < W - 60; gx += 66) {
+    const x = gx + rr(-6, 6), y = gy + rr(-5, 5), w = 48, h = 38;
+    if (y < 100) continue; // railway corridor
+    if (onRoad(x + w / 2, y + h / 2, 34)) continue;
+    if (inPoi(x + w / 2, y + h / 2, 46)) continue;
+    houses.push({ x, y, w, h, roof: pick(ROOFS), count: 0, inside: true, type: "home", label: "Home" });
+  }
+}
+
+// ---------- people data ----------
+const FIRST = ["Maya","Leo","Ava","Noah","Mia","Liam","Zoe","Eli","Ivy","Owen","Ruby","Hugo","Nora","Felix","Luna","Amos","Cleo","Ezra","Freya","Silas","Tessa","Marco","Priya","Kenji","Anya","Diego","Sofia","Omar","Lena","Tobias","Ines","Ravi","Marta","Jonas","Elif","Casper","Noor","Alba","Ruben","Sana"];
+const LAST = ["Rivera","Kim","Novak","Haddad","Osei","Larsen","Moretti","Tanaka","Ivanov","Garcia","Nguyen","Smith","Khan","Dubois","Costa","Weber","Ali","Fischer","Rossi","Park","Silva","Berg","Nagy","Ortiz","Lind","Vidal","Kaur","Mensah","Frost","Aydin"];
+const TRAITS = ["Cheerful","Lazy","Ambitious","Social","Foodie","Athletic","Creative","Night Owl","Bookworm","Chill"];
+const SHIRTS = ["#ff5d5d","#ff9f43","#ffd166","#2fd35f","#54c8ff","#7b61ff","#ff6bcf","#00c2a8","#f2f2f2","#ff7b54","#4f9dff","#b6ff5e"];
+const SKINS = ["#ffe0bd","#f1c27d","#e0ac69","#c68642","#8d5524","#5c3a21"];
+const JOBS = [
+  { name: "Chef",          place: P.restaurant, wage: 190 },
+  { name: "Barista",       place: P.cafe,       wage: 120 },
+  { name: "Pizza Chef",    place: P.pizza,      wage: 150 },
+  { name: "Sushi Chef",    place: P.sushi,      wage: 210 },
+  { name: "Baker",         place: P.bakery,     wage: 140 },
+  { name: "Ice Cream Scooper", place: P.icecream, wage: 110 },
+  { name: "Programmer",    place: P.tech,       wage: 320 },
+  { name: "Professor",     place: P.university, wage: 300 },
+  { name: "Office Worker", place: P.office,     wage: 210 },
+  { name: "Banker",        place: P.bank,       wage: 280 },
+  { name: "Doctor",        place: P.hospital,   wage: 420 },
+  { name: "Nurse",         place: P.hospital,   wage: 260 },
+  { name: "Pharmacist",    place: P.pharmacy,   wage: 240 },
+  { name: "Teacher",       place: P.school,     wage: 200 },
+  { name: "Librarian",     place: P.library,    wage: 150 },
+  { name: "Museum Guide",  place: P.museum,     wage: 160 },
+  { name: "Astronomer",    place: P.observatory, wage: 290 },
+  { name: "Pilot",         place: P.airport,    wage: 450 },
+  { name: "Train Conductor", place: P.train,    wage: 230 },
+  { name: "Clerk",         place: P.mall,       wage: 130 },
+  { name: "Shopkeeper",    place: P.market,     wage: 150 },
+  { name: "Gardener",      place: P.garden,     wage: 140 },
+  { name: "Vet",           place: P.petshop,    wage: 270 },
+  { name: "Bookseller",    place: P.bookstore,  wage: 135 },
+  { name: "Artist",        place: P.studio,     wage: 160 },
+  { name: "Actor",         place: P.theater,    wage: 180 },
+  { name: "Trainer",       place: P.gym,        wage: 170 },
+  { name: "Yoga Instructor", place: P.yoga,     wage: 150 },
+  { name: "Spa Therapist", place: P.spa,        wage: 160 },
+  { name: "DJ",            place: P.nightclub,  wage: 200 },
+  { name: "Zookeeper",     place: P.zoo,        wage: 190 },
+  { name: "Lifeguard",     place: P.beach,      wage: 150 },
+  { name: "Athlete",       place: P.stadium,    wage: 350 },
+  { name: "Firefighter",   place: P.fire,       wage: 260 },
+  { name: "Police Officer", place: P.police,    wage: 250 },
+  { name: "Factory Worker", place: P.factory,   wage: 180 },
+  { name: "Mail Carrier",  place: P.postoffice, wage: 170 },
+  { name: "Farmer",        place: P.farm,       wage: 160 },
+  { name: "Ride Operator", place: P.amusement,  wage: 140 },
+  { name: "Sailor",        place: P.harbor,     wage: 220 },
+  { name: "Tour Guide",    place: P.castle,     wage: 150 },
+  { name: "Marine Biologist", place: P.aquarium, wage: 280 },
+  { name: "Scientist",     place: P.science,    wage: 310 },
+  { name: "Market Farmer", place: P.farmers,    wage: 145 },
+];
+const GOALS = ["save up $5,000","get promoted","make 10 new friends","run a marathon","paint a masterpiece","learn to cook like a pro","buy a bigger house","become famous in town","read 50 books","win the town dance-off","start a little business","swim across Mirror Lake","ride every ride at the amusement park","see a game at the stadium","hike to the Mountain Lookout","visit every animal at the zoo","sail from the harbor","explore the whole huge map"];
+
+// needs indexes
+const N_HUNGER = 0, N_ENERGY = 1, N_BLADDER = 2, N_HYGIENE = 3, N_FUN = 4, N_SOCIAL = 5;
+const NEED_NAMES = ["Hunger", "Energy", "Bladder", "Hygiene", "Fun", "Social"];
+const DECAY = [7, 5, 9.5, 4, 6, 5]; // per game hour
+
+const POP = 10000;
+const people = new Array(POP);
+for (let i = 0; i < POP; i++) {
+  const age = ri(7, 78);
+  const home = pick(houses);
+  const job = age < 18 ? null : (rnd() < 0.88 ? pick(JOBS) : null);
+  people[i] = {
+    id: i,
+    name: pick(FIRST) + " " + pick(LAST),
+    age, home, job,
+    trait: pick(TRAITS),
+    goal: pick(GOALS),
+    x: home.x + home.w / 2, y: home.y + home.h / 2,
+    tx: 0, ty: 0,
+    state: "act",            // walk | act | dead
+    act: "rest", actLeft: rr(0.1, 1.6), actTotal: 1,
+    dest: home, inside: home, atOutdoor: null,
+    needs: [rr(45, 95), rr(45, 95), rr(45, 98), rr(45, 95), rr(35, 90), rr(35, 90)],
+    money: Math.round(rr(40, 2200)),
+    speed: rr(155, 235) * (age < 18 ? 1.15 : age > 65 ? 0.75 : 1),
+    shirt: pick(SHIRTS), skin: pick(SKINS),
+    shift: pick([8, 9, 9, 10, 13]),
+    lastWorkDay: -1, lastSchoolDay: -1,
+    thought: "Waking up…", memory: "Moved into Tiny City.",
+    phase: rr(0, Math.PI * 2),
+    lane: rr(-16, 16),
+    route: [], routeI: 0,
+    ghost: 0,
+  };
+}
+people[0].name = "Maya Rivera"; people[0].age = 28; people[0].job = JOBS[0]; people[0].trait = "Foodie";
+people[1].name = "Leo Kim";     people[1].age = 30; people[1].job = JOBS[2]; people[1].trait = "Creative";
+
+// ---------- game state ----------
+let day = 1, hour = 9.5;               // starts Monday 9:30 AM
+let treasury = 1000000;
+let speedMul = 1, paused = false;
+let power = "select";
+let selected = people[0];
+let following = false;
+let aliveCount = POP, workingCount = 0, outCount = 0, avgMood = 70;
+const particles = [];
+let lightningFx = null;
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+// ---------- AI: where should this Sim go, and why? ----------
+const ACTS = {
+  eat:     { label: "Eating",        need: N_HUNGER,  rate: 95,  hours: 0.8, cost: 18 },
+  sleep:   { label: "Sleeping",      need: N_ENERGY,  rate: 16,  hours: 6 },
+  rest:    { label: "Resting at home", need: N_ENERGY, rate: 10, hours: 1.2 },
+  toilet:  { label: "Bathroom break", need: N_BLADDER, rate: 220, hours: 0.25 },
+  shower:  { label: "Showering",     need: N_HYGIENE, rate: 110, hours: 0.6 },
+  spa:     { label: "Spa day",       need: N_HYGIENE, rate: 90,  hours: 1.4, cost: 25, also: [N_FUN, 25] },
+  fun:     { label: "Having fun",    need: N_FUN,     rate: 65,  hours: 1.6, cost: 14 },
+  read:    { label: "Reading",       need: N_FUN,     rate: 55,  hours: 1.8 },
+  social:  { label: "Chatting",      need: N_SOCIAL,  rate: 70,  hours: 1.4 },
+  park:    { label: "Enjoying the park", need: N_FUN, rate: 50,  hours: 1.6, also: [N_SOCIAL, 30] },
+  swim:    { label: "Swimming",      need: N_FUN,     rate: 60,  hours: 1.5, also: [N_HYGIENE, 20] },
+  workout: { label: "Working out",   need: N_FUN,     rate: 45,  hours: 1.3, cost: 10, also: [N_HYGIENE, -18] },
+  shop:    { label: "Shopping",      need: N_FUN,     rate: 40,  hours: 1.2, cost: 35 },
+  work:    { label: "Working",       need: N_FUN,     rate: -4,  hours: 4 },
+  school:  { label: "At school",     need: N_SOCIAL,  rate: 30,  hours: 4.5 },
+  dance:   { label: "Dancing!",      need: N_FUN,     rate: 85,  hours: 2, also: [N_SOCIAL, 60] },
+  wander:  { label: "Wandering",     need: N_FUN,     rate: 25,  hours: 0.7 },
+  hike:    { label: "Hiking",        need: N_FUN,     rate: 55,  hours: 1.8, also: [N_HYGIENE, -12] },
+  ride:    { label: "Riding rides",  need: N_FUN,     rate: 80,  hours: 1.7, cost: 16, also: [N_SOCIAL, 25] },
+  watch:   { label: "Watching",      need: N_FUN,     rate: 65,  hours: 1.8, cost: 12, also: [N_SOCIAL, 30] },
+  play:    { label: "Playing",       need: N_FUN,     rate: 60,  hours: 1.4, also: [N_SOCIAL, 45] },
+  learn:   { label: "Exploring & learning", need: N_FUN, rate: 55, hours: 1.7 },
+  relax:   { label: "Relaxing",      need: N_FUN,     rate: 45,  hours: 1.5, also: [N_ENERGY, 12] },
+};
+
+function doorOf(place) { return { x: place.x + place.w / 2 + rr(-14, 14), y: place.y + place.h + 10 }; }
+function spotIn(place) {
+  const k = place.kind;
+  if (k === "lake") return { x: rr(place.x + 50, place.x + place.w - 50), y: rr(place.y + place.h * 0.4, place.y + place.h - 45) };
+  if (k === "beach") return { x: rr(place.x + place.w * 0.3, place.x + place.w - 45), y: rr(place.y + 45, place.y + place.h - 45) };
+  if (k === "harbor") return { x: rr(place.x + 45, place.x + place.w - 45), y: place.y + pick([95, 195, 295, 390]) + rr(-16, 16) };
+  if (k === "pier") return { x: rr(place.x + 45, place.x + place.w - 90), y: place.y + place.h / 2 + rr(-34, 34) };
+  if (k === "airport") return { x: rr(place.x + 30, place.x + 185), y: rr(place.y + 35, place.y + place.h - 35) };
+  if (k === "station") return { x: rr(place.x + 35, place.x + place.w - 35), y: rr(place.y + 85, place.y + place.h - 30) };
+  return { x: rr(place.x + 30, place.x + place.w - 30), y: rr(place.y + 42, place.y + place.h - 30) };
+}
+
+function nearestRoad(v, roads) {
+  let best = roads[0];
+  for (const r of roads) if (Math.abs(r - v) < Math.abs(best - v)) best = r;
+  return best;
+}
+function sendTo(p, place, act, thought) {
+  if (p.inside) { p.inside.count--; const d = doorOf(p.inside); p.x = d.x; p.y = d.y; p.inside = null; }
+  if (p.atOutdoor) { p.atOutdoor.count--; p.atOutdoor = null; }
+  p.dest = place; p.act = act; p.thought = thought;
+  const t = place.inside ? doorOf(place) : spotIn(place);
+  p.tx = t.x; p.ty = t.y; p.state = "walk";
+  // route along the streets instead of walking over rooftops
+  p.route = []; p.routeI = 0;
+  if (Math.hypot(t.x - p.x, t.y - p.y) > 280) {
+    const lane = p.lane;
+    const rx1 = nearestRoad(p.x, ROADS_X) + lane;
+    const ry = nearestRoad(t.y, ROADS_Y) + lane;
+    const rx2 = nearestRoad(t.x, ROADS_X) + lane;
+    const pts = [
+      { x: rx1, y: p.y }, { x: rx1, y: ry },
+      { x: rx2, y: ry }, { x: rx2, y: t.y },
+      { x: t.x, y: t.y },
+    ];
+    let lastX = p.x, lastY = p.y;
+    for (const pt of pts) {
+      if (Math.hypot(pt.x - lastX, pt.y - lastY) > 10) { p.route.push(pt); lastX = pt.x; lastY = pt.y; }
+    }
+  }
+  if (!p.route.length) p.route.push({ x: t.x, y: t.y });
+}
+
+function distTo(p, place) {
+  return Math.hypot(place.x + place.w / 2 - p.x, place.y + place.h / 2 - p.y);
+}
+function pickNear(p, places) {
+  const sorted = places.slice().sort((a, b) => distTo(p, a) - distTo(p, b));
+  return pick(sorted.slice(0, Math.min(3, sorted.length)));
+}
+function leisure(p) {
+  const t = p.trait;
+  const options = [
+    [P.park, "park", "It's a nice day — heading to Central Park."],
+    [P.lake, "swim", "Fancy a swim in Mirror Lake."],
+    [P.beach, "swim", "Beach day! Sunny Beach, here I come."],
+    [P.cinema, "fun", "A movie sounds perfect right now."],
+    [P.arcade, "fun", "Time to beat my arcade high score."],
+    [P.library, "read", "I want a quiet hour with a good book."],
+    [P.hall, "social", "Going to see who's at Community Hall."],
+    [P.mall, "shop", "Just browsing the mall… probably."],
+    [P.cafe, "social", "Coffee and people-watching at the café."],
+    [P.zoo, "learn", "I want to see the giraffes at the zoo!"],
+    [P.amusement, "ride", "Roller coaster time at the amusement park!"],
+    [P.stadium, "watch", "There's a game on at the stadium!"],
+    [P.museum, "learn", "A wander around the museum sounds lovely."],
+    [P.aquarium, "learn", "Sharks and jellyfish at the aquarium."],
+    [P.theater, "watch", "Catching a show at the theater."],
+    [P.bowling, "play", "Bowling with whoever shows up. Strike!"],
+    [P.dogpark, "play", "Dog Park! Best place in the whole city."],
+    [P.skatepark, "play", "Practising tricks at the skate park."],
+    [P.waterpark, "swim", "Water slides at the waterpark!"],
+    [P.foodtrucks, "social", "Food Truck Plaza — snacks and people."],
+    [P.pier, "relax", "A stroll down the Ocean Pier to the lighthouse."],
+    [P.harbor, "relax", "Watching the boats at the harbor."],
+    [P.forest, "hike", "Fresh air in the Pine Forest."],
+    [P.mountain, "hike", "Climbing up to the Mountain Lookout for the view."],
+    [P.castle, "learn", "Exploring the Old Castle like a knight."],
+    [P.greenhouse, "relax", "The Greenhouse smells amazing."],
+    [P.science, "learn", "Science Center! Buttons to press!"],
+    [P.toyshop, "shop", "Just looking at the Toy Shop. Just looking."],
+    [P.bookstore, "read", "Browsing the Bookstore for a new favourite."],
+    [P.garden, "shop", "Plants for the house from the Garden Center."],
+  ];
+  if (hour >= 19 || hour < 2) options.push(
+    [P.nightclub, "dance", "Nightclub time — dancing until late!"],
+    [P.observatory, "learn", "Stargazing at the Observatory tonight."],
+    [P.pier, "relax", "The pier at night is so peaceful."]);
+  if (t === "Athletic") options.push([P.gym, "workout", "Leg day. No excuses."], [P.lake, "swim", "Training swim at the lake."], [P.stadium, "watch", "Studying the pros at the stadium."], [P.mountain, "hike", "Mountain hike — best workout there is."]);
+  if (t === "Bookworm") options.push([P.library, "read", "One more chapter. Or ten."], [P.bookstore, "read", "The Bookstore is calling."], [P.museum, "learn", "History is just stories that really happened."]);
+  if (t === "Foodie") options.push([P.restaurant, "eat", "I heard the restaurant has a new menu."], [P.bakery, "eat", "Warm bread from the bakery. Yes."], [P.sushi, "eat", "Sushi o'clock."], [P.chocolate, "eat", "The Chocolate Shop. Resistance is futile."], [P.foodtrucks, "eat", "Tasting my way around Food Truck Plaza."]);
+  if (t === "Social" || t === "Cheerful") options.push([P.park, "social", "I need people! Park time."], [P.hall, "social", "Everyone's at the hall today."], [P.dogpark, "social", "Dog Park people are the friendliest."], [P.nightclub, "dance", "Dancing with everyone at the Nightclub!"]);
+  if (t === "Lazy" || t === "Chill") options.push([p.home, "rest", "Home, couch, snacks. Perfect."], [P.park, "park", "A slow stroll sounds good."], [P.beach, "relax", "Napping on Sunny Beach. Bliss."], [P.greenhouse, "relax", "Warm and quiet in the Greenhouse."]);
+  if (t === "Creative") options.push([P.studio, "fun", "Feeling inspired — studio time."], [P.park, "park", "Sketching trees in the park."], [P.castle, "learn", "The Old Castle gives me story ideas."], [P.museum, "learn", "Art at the museum, fuel for my brain."]);
+  if (t === "Night Owl") options.push([P.nightclub, "dance", "The night is young and so am I."], [P.observatory, "learn", "Stars are out — Observatory time."], [P.arcade, "fun", "Late-night arcade session."]);
+  if (t === "Ambitious" && p.job) options.push([p.job.place, "work", "Extra shift. Promotion, here I come."]);
+  // mostly stay in the neighborhood, sometimes cross the whole huge map
+  let o;
+  if (rnd() < 0.62) {
+    const near = options.slice().sort((a, b) => distTo(p, a[0]) - distTo(p, b[0])).slice(0, 10);
+    o = pick(near);
+  } else o = pick(options);
+  sendTo(p, o[0], o[1], o[2]);
+}
+
+function decide(p) {
+  const n = p.needs, weekday = (day - 1) % 7 < 5;
+  const nightOwl = p.trait === "Night Owl";
+  // emergencies first
+  if (n[N_BLADDER] < 22) return sendTo(p, p.home, "toilet", "Bathroom. Now. Running home!");
+  if (n[N_HUNGER] < 20) return sendTo(p, pickNear(p, [P.cafe, P.restaurant, P.bakery, P.pizza, P.sushi, P.foodtrucks, P.tacos, P.farmers]), "eat", "I'm starving — food first, everything else later.");
+  if (n[N_ENERGY] < 14) return sendTo(p, p.home, "sleep", "I can barely keep my eyes open. Bed time.");
+  // work / school schedule
+  if (weekday && p.job && hour >= p.shift - 1 && hour < p.shift + 5 && p.lastWorkDay !== day)
+    return sendTo(p, p.job.place, "work", "Shift starts soon — off to work as a " + p.job.name + ".");
+  if (weekday && p.age < 18 && hour >= 7.5 && hour < 12 && p.lastSchoolDay !== day)
+    return sendTo(p, P.school, "school", "School time. Hope there's no maths test.");
+  // night
+  const bedtime = nightOwl ? 1.5 : 23;
+  if ((hour >= bedtime && hour < 24) || hour < 5.5) {
+    if (n[N_ENERGY] < 78) return sendTo(p, p.home, "sleep", nightOwl ? "Even night owls need sleep eventually." : "It's late — heading home to sleep.");
+  }
+  if (hour >= 5.5 && hour < 8 && n[N_ENERGY] < 55) return sendTo(p, p.home, "sleep", "A little more sleep won't hurt.");
+  // lowest need wins
+  let worst = 0;
+  for (let i = 1; i < 6; i++) if (n[i] < n[worst]) worst = i;
+  const threshold = p.trait === "Lazy" ? 42 : 58;
+  if (n[worst] < threshold) {
+    switch (worst) {
+      case N_HUNGER: return sendTo(p, pickNear(p, [P.cafe, P.restaurant, P.bakery, P.pizza, P.sushi, P.icecream, P.foodtrucks, P.tacos, P.chocolate, P.market, P.farmers]), "eat",
+        p.trait === "Foodie" ? "My stomach is composing a symphony. Restaurant!" : "Getting hungry — time to eat.");
+      case N_ENERGY: return sendTo(p, p.home, n[N_ENERGY] < 35 ? "sleep" : "rest", "Feeling drained. Home to recharge.");
+      case N_BLADDER: return sendTo(p, pickNear(p, [p.home, P.mall, P.cafe, P.library, P.train]), "toilet", "Quick bathroom break.");
+      case N_HYGIENE: { const r = rnd();
+        if (r < 0.35) return sendTo(p, P.spa, "spa", "Spa day. I deserve bubbles.");
+        if (r < 0.55) return sendTo(p, P.waterpark, "swim", "Waterpark counts as a bath. Probably.");
+        return sendTo(p, p.home, "shower", "I need a shower before anyone notices."); }
+      case N_FUN: return leisure(p);
+      case N_SOCIAL: return sendTo(p, pickNear(p, [P.park, P.hall, P.cafe, P.foodtrucks, P.dogpark, P.pier, P.beach]), "social",
+        p.trait === "Social" ? "I haven't talked to anyone in ages!" : "Could use some company.");
+    }
+  }
+  // broke? pick up a gig shift
+  if (p.money < 25 && p.job) return sendTo(p, p.job.place, "work", "Wallet's empty — picking up extra work.");
+  leisure(p);
+}
+
+function arrive(p) {
+  const place = p.dest, def = ACTS[p.act];
+  p.state = "act";
+  p.actTotal = p.actLeft = def.hours * rr(0.75, 1.3);
+  if (p.act === "sleep") p.actLeft = p.actTotal = clamp((100 - p.needs[N_ENERGY]) / 16, 1.5, 8);
+  if (place.inside) {
+    p.inside = place; place.count++;
+    p.x = rr(place.x + 8, place.x + place.w - 8);
+    p.y = rr(place.y + 8, place.y + place.h - 8);
+  } else { p.atOutdoor = place; place.count++; }
+  if (def.cost && p.money >= def.cost) { p.money -= def.cost; treasury += Math.round(def.cost * 0.2); }
+  if (p.act === "work") p.lastWorkDay = day;
+  if (p.act === "school") p.lastSchoolDay = day;
+}
+
+function finishAct(p) {
+  if (p.act === "work" && p.job) {
+    const pay = Math.round(p.job.wage * rr(0.9, 1.25));
+    p.money += pay; treasury += Math.round(pay * 0.1);
+    p.memory = "Earned $" + pay + " working as a " + p.job.name + ".";
+  } else if (p.act === "eat") p.memory = "Had a great meal at " + p.dest.label + ".";
+  else if (p.act === "dance") p.memory = "Danced at the city party until my feet hurt.";
+  else if (p.act === "swim") p.memory = "Went swimming in Mirror Lake.";
+  else if (p.act === "school") p.memory = "Learned something new at school.";
+  else if (p.act === "ride") p.memory = "Rode the roller coaster at the Amusement Park. Screamed a lot.";
+  else if (p.act === "hike") p.memory = "Went hiking at " + p.dest.label + ". Legs are jelly.";
+  else if (p.act === "watch") p.memory = "Watched something great at " + p.dest.label + ".";
+  else if (p.act === "learn") p.memory = "Explored " + p.dest.label + " and learned cool stuff.";
+  else if (p.act === "play") p.memory = "Had a blast playing at " + p.dest.label + ".";
+  else if (p.act === "relax") p.memory = "Relaxed at " + p.dest.label + ". Feeling recharged.";
+  decide(p);
+}
+
+// wake the city up already moving, so it looks alive instantly
+for (const p of people) {
+  if (rnd() < 0.62) { p.inside = null; decide(p); }
+  else { p.home.count++; }
+}
+selected.thought = "Morning! Coffee, then my shift at the restaurant.";
+
+// ---------- pre-render the static city ----------
+const worldCanvas = document.createElement("canvas");
+worldCanvas.width = W; worldCanvas.height = H;
+(function paintWorld() {
+  const c = worldCanvas.getContext("2d");
+  function roundRect(x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  function tree(x, y, r) {
+    c.fillStyle = "rgba(0,0,0,0.15)"; c.beginPath(); c.arc(x + 3, y + 4, r, 0, 7); c.fill();
+    c.fillStyle = "#2e7d43"; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    c.fillStyle = "#43a35c"; c.beginPath(); c.arc(x - r * 0.3, y - r * 0.3, r * 0.62, 0, 7); c.fill();
+  }
+  function pine(x, y, r) {
+    c.fillStyle = "rgba(0,0,0,0.18)"; c.beginPath(); c.arc(x + 3, y + 4, r * 0.8, 0, 7); c.fill();
+    c.fillStyle = "#1f5c33";
+    c.beginPath(); c.moveTo(x, y - r * 1.5); c.lineTo(x + r * 0.75, y + r * 0.7); c.lineTo(x - r * 0.75, y + r * 0.7); c.closePath(); c.fill();
+    c.fillStyle = "#2e7d43";
+    c.beginPath(); c.moveTo(x, y - r * 1.5); c.lineTo(x + r * 0.4, y + r * 0.1); c.lineTo(x - r * 0.4, y + r * 0.1); c.closePath(); c.fill();
+  }
+  function label(p, x, y, size) {
+    const fs = Math.min(size || 30, (p.w - 24) / (p.label.length * 0.6));
+    c.font = "800 " + Math.max(fs, 15) + "px 'Trebuchet MS', sans-serif"; c.textAlign = "center";
+    c.fillStyle = "#ffffff"; c.shadowColor = "rgba(0,0,0,0.5)"; c.shadowBlur = 6; c.shadowOffsetY = 2;
+    c.fillText(p.label, x, y);
+    c.shadowBlur = 0; c.shadowOffsetY = 0;
+  }
+  function boat(x, y, s2, hull) {
+    c.fillStyle = hull; c.beginPath(); c.ellipse(x, y, 20 * s2, 7 * s2, 0, 0, 7); c.fill();
+    c.strokeStyle = "#7a4a2b"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - 26 * s2); c.stroke();
+    c.fillStyle = "#ffffff"; c.beginPath(); c.moveTo(x + 2, y - 25 * s2); c.lineTo(x + 2, y - 3); c.lineTo(x + 16 * s2, y - 3); c.closePath(); c.fill();
+  }
+  function umbrella(x, y, col) {
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, 15, Math.PI, 0); c.closePath(); c.fill();
+    c.strokeStyle = "#8a6a45"; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 3, y + 15); c.stroke();
+  }
+
+  // grass
+  c.fillStyle = "#69b96f"; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 520; i++) {
+    c.fillStyle = rnd() < 0.5 ? "rgba(255,255,220,0.06)" : "rgba(20,90,40,0.10)";
+    c.beginPath(); c.ellipse(rr(0, W), rr(0, H), rr(40, 170), rr(25, 85), rr(0, 3), 0, 7); c.fill();
+  }
+  // railway along the top edge
+  c.fillStyle = "#9a8f7d"; c.fillRect(0, 58, W, 30);
+  c.fillStyle = "#6a5a45";
+  for (let x = 8; x < W; x += 30) c.fillRect(x, 60, 7, 26);
+  c.fillStyle = "#c9ced4"; c.fillRect(0, 64, W, 4); c.fillRect(0, 79, W, 4);
+
+  // ---- outdoor places ----
+  for (const p of POIS) {
+    if (!p.outdoor) continue;
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    c.save();
+    roundRect(p.x, p.y, p.w, p.h, 42); c.clip();
+    if (p.kind === "park") {
+      c.fillStyle = "#4da35c"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "#e8d8a8"; c.lineWidth = 17;
+      c.beginPath(); c.moveTo(p.x + 15, cy);
+      c.bezierCurveTo(p.x + p.w * 0.35, p.y + 45, p.x + p.w * 0.6, p.y + p.h - 45, p.x + p.w - 15, cy); c.stroke();
+      c.beginPath(); c.moveTo(cx, p.y + 15); c.quadraticCurveTo(cx - 70, cy, cx, p.y + p.h - 15); c.stroke();
+      c.fillStyle = "#7fd4f7"; c.beginPath(); c.ellipse(p.x + p.w * 0.74, p.y + 85, 82, 46, 0, 0, 7); c.fill();
+      c.fillStyle = "#f2ddab"; c.beginPath(); c.arc(p.x + 95, p.y + p.h - 85, 52, 0, 7); c.fill(); // playground sand
+      c.fillStyle = "#ff5d5d"; c.fillRect(p.x + 72, p.y + p.h - 108, 46, 10);
+      c.fillStyle = "#54c8ff"; c.fillRect(p.x + 80, p.y + p.h - 98, 8, 30); c.fillRect(p.x + 104, p.y + p.h - 98, 8, 30);
+      for (let i = 0; i < 46; i++) tree(rr(p.x + 28, p.x + p.w - 28), rr(p.y + 28, p.y + p.h - 28), rr(11, 19));
+    } else if (p.kind === "lake") {
+      c.fillStyle = "#f2ddab"; c.fillRect(p.x, p.y, p.w, p.h);
+      const g = c.createRadialGradient(cx - 90, cy - 70, 60, cx, cy, p.w * 0.55);
+      g.addColorStop(0, "#7fd4f7"); g.addColorStop(1, "#2a8fd0");
+      c.fillStyle = g; c.beginPath(); c.ellipse(cx, cy + 18, p.w / 2 - 26, p.h / 2 - 24, 0, 0, 7); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.5)"; c.lineWidth = 3;
+      for (let i = 0; i < 7; i++) { c.beginPath(); c.ellipse(cx, cy + 18, p.w * (0.13 + i * 0.052), p.h * (0.13 + i * 0.052), 0, rr(0, 2), rr(2.5, 4.5)); c.stroke(); }
+      boat(cx - 150, cy + 60, 1.1, "#c94f30"); boat(cx + 190, cy - 40, 0.9, "#2e6f8e");
+      for (let i = 0; i < 16; i++) tree(rr(p.x + 25, p.x + p.w - 25), pick([rr(p.y + 18, p.y + 44), rr(p.y + p.h - 44, p.y + p.h - 18)]), rr(10, 16));
+    } else if (p.kind === "beach") {
+      c.fillStyle = "#f7e3ae"; c.fillRect(p.x, p.y, p.w, p.h);
+      const g = c.createLinearGradient(p.x + p.w * 0.45, 0, p.x + p.w, 0);
+      g.addColorStop(0, "#7fd4f7"); g.addColorStop(1, "#1f7fc0");
+      c.fillStyle = g; c.beginPath();
+      c.moveTo(p.x + p.w * 0.52, p.y);
+      for (let y = p.y; y <= p.y + p.h; y += 46) c.quadraticCurveTo(p.x + p.w * 0.44, y + 23, p.x + p.w * 0.52, y + 46);
+      c.lineTo(p.x + p.w, p.y + p.h); c.lineTo(p.x + p.w, p.y); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 4;
+      for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(p.x + p.w * (0.58 + i * 0.09), p.y + 40 + i * 78); c.quadraticCurveTo(p.x + p.w * (0.64 + i * 0.09), p.y + 58 + i * 78, p.x + p.w * (0.7 + i * 0.09), p.y + 40 + i * 78); c.stroke(); }
+      const uc = ["#ff5d5d", "#54c8ff", "#ffd166", "#ff6bcf", "#2fd35f"];
+      for (let i = 0; i < 14; i++) umbrella(rr(p.x + 45, p.x + p.w * 0.42), rr(p.y + 55, p.y + p.h - 45), pick(uc));
+      for (let i = 0; i < 12; i++) { c.fillStyle = pick(uc); c.fillRect(rr(p.x + 35, p.x + p.w * 0.44), rr(p.y + 50, p.y + p.h - 40), 26, 13); }
+      for (let i = 0; i < 9; i++) tree(rr(p.x + 28, p.x + 90), rr(p.y + 35, p.y + p.h - 35), rr(11, 16)); // palms-ish
+    } else if (p.kind === "zoo") {
+      c.fillStyle = "#8fbf6f"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "#e8d8a8"; c.lineWidth = 20;
+      c.beginPath(); c.moveTo(p.x + 15, cy); c.lineTo(p.x + p.w - 15, cy); c.stroke();
+      c.beginPath(); c.moveTo(cx, p.y + 15); c.lineTo(cx, p.y + p.h - 15); c.stroke();
+      const pens = [[0.24, 0.26, "#f2c94c"], [0.76, 0.26, "#c9a06a"], [0.24, 0.74, "#9aa3ad"], [0.76, 0.74, "#e87b4f"]];
+      for (const [fx, fy, col] of pens) {
+        const px = p.x + p.w * fx, py = p.y + p.h * fy;
+        c.fillStyle = "#d9c9a0"; c.beginPath(); c.ellipse(px, py, 105, 76, 0, 0, 7); c.fill();
+        c.strokeStyle = "#8a6a45"; c.lineWidth = 4; c.setLineDash([10, 7]);
+        c.beginPath(); c.ellipse(px, py, 105, 76, 0, 0, 7); c.stroke(); c.setLineDash([]);
+        for (let i = 0; i < 7; i++) { // animals
+          const ax = px + rr(-72, 72), ay = py + rr(-44, 44);
+          c.fillStyle = col; c.beginPath(); c.ellipse(ax, ay, 15, 9, rr(0, 3), 0, 7); c.fill();
+          c.beginPath(); c.arc(ax + 14, ay - 6, 6.5, 0, 7); c.fill();
+        }
+        tree(px - 70, py - 42, 14); tree(px + 78, py + 40, 12);
+      }
+      c.fillStyle = "#7fd4f7"; c.beginPath(); c.ellipse(cx, cy, 58, 40, 0, 0, 7); c.fill();
+    } else if (p.kind === "stadium") {
+      c.fillStyle = "#8a97a5"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.fillStyle = "#5b7fa6"; roundRect(p.x + 16, p.y + 16, p.w - 32, p.h - 32, 90); c.fill();
+      c.fillStyle = "#c96a4a"; c.beginPath(); c.ellipse(cx, cy + 14, p.w / 2 - 62, p.h / 2 - 62, 0, 0, 7); c.fill();
+      c.fillStyle = "#3da35c"; c.beginPath(); c.ellipse(cx, cy + 14, p.w / 2 - 105, p.h / 2 - 100, 0, 0, 7); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.9)"; c.lineWidth = 4;
+      c.beginPath(); c.ellipse(cx, cy + 14, 52, 40, 0, 0, 7); c.stroke();
+      c.beginPath(); c.moveTo(cx, cy - 86); c.lineTo(cx, cy + 114); c.stroke();
+      c.strokeRect(p.x + 92, cy - 32, 58, 92); c.strokeRect(p.x + p.w - 150, cy - 32, 58, 92);
+      for (let i = 0; i < 260; i++) { // crowd dots in the stands
+        const a = rr(0, Math.PI * 2), rad = rr(0.86, 0.99);
+        c.fillStyle = pick(SHIRTS);
+        c.beginPath(); c.arc(cx + Math.cos(a) * (p.w / 2 - 34) * rad, cy + 14 + Math.sin(a) * (p.h / 2 - 34) * rad, 3.4, 0, 7); c.fill();
+      }
+    } else if (p.kind === "farm") {
+      const cols = ["#a8d86f", "#8fce5a", "#e8d86f", "#6fbf5a", "#c9e88a", "#e0c95a"];
+      for (let i = 0; i < 6; i++) { c.fillStyle = cols[i]; c.fillRect(p.x + i * p.w / 6, p.y, p.w / 6 + 1, p.h); }
+      c.strokeStyle = "rgba(90,120,40,0.5)"; c.lineWidth = 3;
+      for (let i = 0; i < 6; i++) for (let x = p.x + i * p.w / 6 + 14; x < p.x + (i + 1) * p.w / 6 - 6; x += 17) {
+        c.beginPath(); c.moveTo(x, p.y + 12); c.lineTo(x, p.y + p.h - 12); c.stroke();
+      }
+      c.fillStyle = "#b83a2e"; roundRect(cx - 62, p.y + 42, 124, 84, 8); c.fill(); // barn
+      c.fillStyle = "#8e2a20"; c.beginPath(); c.moveTo(cx - 72, p.y + 48); c.lineTo(cx, p.y + 6); c.lineTo(cx + 72, p.y + 48); c.closePath(); c.fill();
+      c.fillStyle = "#ffffff"; c.fillRect(cx - 20, p.y + 78, 40, 48);
+      c.strokeStyle = "#b83a2e"; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(cx - 20, p.y + 78); c.lineTo(cx + 20, p.y + 126); c.moveTo(cx + 20, p.y + 78); c.lineTo(cx - 20, p.y + 126); c.stroke();
+      for (let i = 0; i < 10; i++) { const ax = rr(p.x + 40, p.x + p.w - 40), ay = rr(p.y + p.h * 0.45, p.y + p.h - 45);
+        c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(ax, ay, 16, 10, 0, 0, 7); c.fill();
+        c.fillStyle = "#3a3a3a"; c.beginPath(); c.arc(ax - 5, ay - 2, 5, 0, 7); c.arc(ax + 7, ay + 3, 4, 0, 7); c.fill(); }
+    } else if (p.kind === "dog") {
+      c.fillStyle = "#6fbf7a"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "#ffffff"; c.lineWidth = 4; c.setLineDash([12, 9]);
+      roundRect(p.x + 14, p.y + 14, p.w - 28, p.h - 28, 26); c.stroke(); c.setLineDash([]);
+      for (let i = 0; i < 6; i++) { const ax = rr(p.x + 45, p.x + p.w - 45), ay = rr(p.y + 60, p.y + p.h - 40);
+        c.fillStyle = pick(["#c9a06a", "#8a6a45", "#e8e0d0", "#5a4a3a"]);
+        c.beginPath(); c.ellipse(ax, ay, 11, 6.5, rr(0, 3), 0, 7); c.fill();
+        c.beginPath(); c.arc(ax + 11, ay - 4, 5, 0, 7); c.fill(); }
+      c.strokeStyle = "#ff5d5d"; c.lineWidth = 5;
+      c.beginPath(); c.arc(p.x + 70, p.y + p.h - 62, 24, Math.PI, 0); c.stroke();
+      c.strokeStyle = "#54c8ff"; c.beginPath(); c.arc(p.x + p.w - 70, p.y + p.h - 62, 24, Math.PI, 0); c.stroke();
+      tree(p.x + 52, p.y + 78, 15); tree(p.x + p.w - 52, p.y + 78, 13);
+    } else if (p.kind === "skate") {
+      c.fillStyle = "#b8bcc2"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.fillStyle = "#9aa0a8";
+      c.beginPath(); c.moveTo(p.x + 22, p.y + p.h - 26); c.lineTo(p.x + 22, p.y + 84); c.quadraticCurveTo(p.x + 30, p.y + p.h - 40, p.x + 108, p.y + p.h - 26); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(p.x + p.w - 22, p.y + p.h - 26); c.lineTo(p.x + p.w - 22, p.y + 84); c.quadraticCurveTo(p.x + p.w - 30, p.y + p.h - 40, p.x + p.w - 108, p.y + p.h - 26); c.closePath(); c.fill();
+      c.fillStyle = "#8a9098"; c.beginPath(); c.ellipse(cx, cy + 34, 62, 34, 0, 0, 7); c.fill();
+      c.fillStyle = "#c9ced4"; c.beginPath(); c.ellipse(cx, cy + 34, 46, 24, 0, 0, 7); c.fill();
+      c.strokeStyle = "#5a6068"; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(cx - 58, p.y + 92); c.lineTo(cx + 58, p.y + 92); c.stroke();
+      for (let i = 0; i < 26; i++) { c.fillStyle = pick(SHIRTS); c.beginPath(); c.arc(rr(p.x + 25, p.x + p.w - 25), rr(p.y + 50, p.y + p.h - 25), 3.2, 0, 7); c.fill(); }
+    } else if (p.kind === "pool") {
+      c.fillStyle = "#f2e2c9"; c.fillRect(p.x, p.y, p.w, p.h);
+      const g = c.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+      g.addColorStop(0, "#7fd4f7"); g.addColorStop(1, "#2a9fd8");
+      c.fillStyle = g; roundRect(p.x + 30, p.y + 52, p.w * 0.58, p.h - 82, 34); c.fill();
+      c.beginPath(); c.arc(p.x + p.w * 0.82, cy + 22, 62, 0, 7); c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.65)"; c.lineWidth = 3.5;
+      for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(p.x + 58, p.y + 84 + i * 26); c.quadraticCurveTo(p.x + 120, p.y + 96 + i * 26, p.x + 190, p.y + 84 + i * 26); c.stroke(); }
+      c.strokeStyle = "#ff5d8f"; c.lineWidth = 15; c.lineCap = "round"; // slide
+      c.beginPath(); c.moveTo(p.x + p.w - 46, p.y + 40); c.bezierCurveTo(p.x + p.w - 130, p.y + 30, p.x + p.w - 90, p.y + 110, p.x + p.w * 0.82, cy + 6); c.stroke();
+      c.strokeStyle = "#ffd166"; c.lineWidth = 15;
+      c.beginPath(); c.moveTo(p.x + p.w - 46, p.y + 66); c.bezierCurveTo(p.x + p.w - 150, p.y + 66, p.x + p.w - 120, p.y + 132, p.x + p.w * 0.8, cy + 30); c.stroke();
+      umbrella(p.x + 70, p.y + 44, "#ff5d5d"); umbrella(p.x + 210, p.y + 44, "#54c8ff"); umbrella(p.x + 340, p.y + 44, "#ffd166");
+    } else if (p.kind === "amusement") {
+      c.fillStyle = "#f7d9ec"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "#f2b8d9"; c.lineWidth = 22;
+      c.beginPath(); c.moveTo(p.x + 15, cy + 70); c.lineTo(p.x + p.w - 15, cy + 70); c.stroke();
+      // ferris wheel
+      const fx = p.x + 148, fy = p.y + 168, fr = 104;
+      c.strokeStyle = "#7a4a9e"; c.lineWidth = 7;
+      c.beginPath(); c.moveTo(fx - 52, fy + 128); c.lineTo(fx, fy); c.lineTo(fx + 52, fy + 128); c.stroke();
+      c.lineWidth = 5; c.beginPath(); c.arc(fx, fy, fr, 0, 7); c.stroke();
+      c.beginPath(); c.arc(fx, fy, fr * 0.62, 0, 7); c.stroke();
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, gx = fx + Math.cos(a) * fr, gy = fy + Math.sin(a) * fr;
+        c.strokeStyle = "rgba(122,74,158,0.6)"; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(fx, fy); c.lineTo(gx, gy); c.stroke();
+        c.fillStyle = SHIRTS[i % SHIRTS.length];
+        c.beginPath(); c.arc(gx, gy + 9, 12, 0, 7); c.fill();
+      }
+      c.fillStyle = "#ffd166"; c.beginPath(); c.arc(fx, fy, 13, 0, 7); c.fill();
+      // roller coaster
+      c.strokeStyle = "#c94f30"; c.lineWidth = 8; c.lineCap = "round";
+      c.beginPath(); c.moveTo(p.x + 292, p.y + 300);
+      c.bezierCurveTo(p.x + 330, p.y + 96, p.x + 396, p.y + 96, p.x + 420, p.y + 212);
+      c.bezierCurveTo(p.x + 438, p.y + 300, p.x + 486, p.y + 300, p.x + 516, p.y + 196); c.stroke();
+      c.strokeStyle = "rgba(120,80,60,0.7)"; c.lineWidth = 4;
+      for (const sx of [310, 360, 420, 470, 510]) { c.beginPath(); c.moveTo(p.x + sx, p.y + 300); c.lineTo(p.x + sx, p.y + 150 + Math.abs(sx - 420) * 0.55); c.stroke(); }
+      c.fillStyle = "#54c8ff"; roundRect(p.x + 392, p.y + 118, 44, 18, 7); c.fill(); // coaster car
+      // tents + carousel
+      for (let i = 0; i < 4; i++) {
+        const tx = p.x + 70 + i * 122, ty = p.y + p.h - 38;
+        c.fillStyle = i % 2 ? "#ffffff" : "#ff5d8f";
+        c.beginPath(); c.moveTo(tx - 42, ty); c.lineTo(tx, ty - 62); c.lineTo(tx + 42, ty); c.closePath(); c.fill();
+        c.fillStyle = i % 2 ? "#ff5d8f" : "#ffffff";
+        c.beginPath(); c.moveTo(tx - 15, ty); c.lineTo(tx, ty - 62); c.lineTo(tx + 15, ty); c.closePath(); c.fill();
+      }
+      c.fillStyle = "#ffd166"; c.beginPath(); c.arc(p.x + p.w - 82, p.y + 92, 46, 0, 7); c.fill();
+      c.fillStyle = "#ff5d8f"; c.beginPath(); c.moveTo(p.x + p.w - 132, p.y + 92); c.lineTo(p.x + p.w - 82, p.y + 26); c.lineTo(p.x + p.w - 32, p.y + 92); c.closePath(); c.fill();
+    } else if (p.kind === "harbor") {
+      const g = c.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+      g.addColorStop(0, "#5fc4ee"); g.addColorStop(1, "#1f7fc0");
+      c.fillStyle = g; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "rgba(255,255,255,0.45)"; c.lineWidth = 3;
+      for (let i = 0; i < 12; i++) { const wx = rr(p.x + 40, p.x + p.w - 90), wy = rr(p.y + 55, p.y + p.h - 30);
+        c.beginPath(); c.moveTo(wx, wy); c.quadraticCurveTo(wx + 24, wy + 8, wx + 48, wy); c.stroke(); }
+      for (const dy of [95, 195, 295, 390]) { // docks
+        c.fillStyle = "#a87a4f"; c.fillRect(p.x + 22, p.y + dy - 11, p.w - 44, 22);
+        c.fillStyle = "rgba(90,60,30,0.55)";
+        for (let x = p.x + 40; x < p.x + p.w - 40; x += 34) c.fillRect(x, p.y + dy - 11, 4, 22);
+        for (let i = 0; i < 4; i++) boat(p.x + 95 + i * 165 + rr(-22, 22), p.y + dy + pick([-34, 36]), rr(0.85, 1.25), pick(["#c94f30", "#2e6f8e", "#f2f2f2", "#2e9e57"]));
+      }
+    } else if (p.kind === "forest") {
+      c.fillStyle = "#35704a"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "#c9b088"; c.lineWidth = 15;
+      c.beginPath(); c.moveTo(p.x + 15, p.y + p.h - 30);
+      c.bezierCurveTo(p.x + p.w * 0.35, p.y + p.h * 0.62, p.x + p.w * 0.6, p.y + p.h * 0.4, p.x + p.w - 25, p.y + 70); c.stroke();
+      for (let i = 0; i < 105; i++) pine(rr(p.x + 26, p.x + p.w - 26), rr(p.y + 48, p.y + p.h - 24), rr(13, 22));
+      for (let i = 0; i < 5; i++) { // tents
+        const tx = rr(p.x + 70, p.x + p.w - 70), ty = rr(p.y + 120, p.y + p.h - 60);
+        c.fillStyle = pick(["#ff9f43", "#54c8ff", "#ff5d5d", "#ffd166"]);
+        c.beginPath(); c.moveTo(tx - 27, ty + 15); c.lineTo(tx, ty - 24); c.lineTo(tx + 27, ty + 15); c.closePath(); c.fill();
+        c.fillStyle = "rgba(0,0,0,0.3)";
+        c.beginPath(); c.moveTo(tx - 9, ty + 15); c.lineTo(tx, ty - 8); c.lineTo(tx + 9, ty + 15); c.closePath(); c.fill();
+      }
+      c.fillStyle = "#ff9f43"; c.beginPath(); c.arc(cx, cy + 66, 13, 0, 7); c.fill();
+      c.fillStyle = "#ffe93d"; c.beginPath(); c.arc(cx, cy + 66, 7, 0, 7); c.fill();
+    } else if (p.kind === "mountain") {
+      c.fillStyle = "#7fae7a"; c.fillRect(p.x, p.y, p.w, p.h);
+      const peaks = [[0.26, 0.72, 215], [0.55, 0.8, 300], [0.84, 0.7, 200]];
+      for (const [fx, fy, ph] of peaks) {
+        const px = p.x + p.w * fx, base = p.y + p.h * fy;
+        c.fillStyle = "#8a929c";
+        c.beginPath(); c.moveTo(px - ph * 0.72, base); c.lineTo(px, base - ph); c.lineTo(px + ph * 0.72, base); c.closePath(); c.fill();
+        c.fillStyle = "#6a727c";
+        c.beginPath(); c.moveTo(px, base - ph); c.lineTo(px + ph * 0.72, base); c.lineTo(px + ph * 0.14, base); c.closePath(); c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath(); c.moveTo(px - ph * 0.17, base - ph * 0.76); c.lineTo(px, base - ph); c.lineTo(px + ph * 0.17, base - ph * 0.76);
+        c.lineTo(px + ph * 0.06, base - ph * 0.68); c.lineTo(px - ph * 0.05, base - ph * 0.72); c.closePath(); c.fill();
+      }
+      c.strokeStyle = "#e8d8a8"; c.lineWidth = 9; c.setLineDash([16, 12]);
+      c.beginPath(); c.moveTo(p.x + 30, p.y + p.h - 26);
+      c.bezierCurveTo(p.x + p.w * 0.3, p.y + p.h * 0.72, p.x + p.w * 0.42, p.y + p.h * 0.5, cx, p.y + p.h * 0.2 + 26); c.stroke();
+      c.setLineDash([]);
+      for (let i = 0; i < 34; i++) pine(rr(p.x + 26, p.x + p.w - 26), rr(p.y + p.h * 0.72, p.y + p.h - 22), rr(11, 17));
+      c.fillStyle = "#c94f30"; c.fillRect(cx - 3, p.y + p.h * 0.2 - 26, 5, 34); // summit flag
+      c.beginPath(); c.moveTo(cx + 2, p.y + p.h * 0.2 - 26); c.lineTo(cx + 30, p.y + p.h * 0.2 - 17); c.lineTo(cx + 2, p.y + p.h * 0.2 - 8); c.closePath(); c.fill();
+    } else if (p.kind === "plaza") {
+      c.fillStyle = "#e8d9b8"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "rgba(160,130,80,0.4)"; c.lineWidth = 3;
+      for (let x = p.x + 44; x < p.x + p.w; x += 44) { c.beginPath(); c.moveTo(x, p.y); c.lineTo(x, p.y + p.h); c.stroke(); }
+      const truckCols = ["#ff5d5d", "#54c8ff", "#2fd35f", "#ffd166", "#ff6bcf", "#ff9f43"];
+      for (let i = 0; i < 6; i++) { // food trucks top + bottom
+        const tx = p.x + 34 + (i % 3) * 168, ty = i < 3 ? p.y + 16 : p.y + p.h - 62;
+        c.fillStyle = truckCols[i]; roundRect(tx, ty, 132, 46, 9); c.fill();
+        c.fillStyle = "#ffffff"; roundRect(tx + 12, ty + 9, 76, 20, 5); c.fill();
+        c.fillStyle = "#3a3a3a";
+        c.beginPath(); c.arc(tx + 28, ty + 47, 9, 0, 7); c.arc(tx + 104, ty + 47, 9, 0, 7); c.fill();
+      }
+      for (let i = 0; i < 7; i++) umbrella(p.x + 70 + i * 66, cy + rr(-14, 14), pick(truckCols));
+    } else if (p.kind === "pier") {
+      const g = c.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+      g.addColorStop(0, "#5fc4ee"); g.addColorStop(1, "#1f7fc0");
+      c.fillStyle = g; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "rgba(255,255,255,0.45)"; c.lineWidth = 3;
+      for (let i = 0; i < 12; i++) { const wx = rr(p.x + 40, p.x + p.w - 90), wy = rr(p.y + 55, p.y + p.h - 30);
+        c.beginPath(); c.moveTo(wx, wy); c.quadraticCurveTo(wx + 24, wy + 8, wx + 48, wy); c.stroke(); }
+      c.fillStyle = "#c9a06a"; c.fillRect(p.x + 8, cy - 46, p.w - 120, 92); // deck
+      c.fillStyle = "rgba(120,85,45,0.6)";
+      for (let x = p.x + 30; x < p.x + p.w - 120; x += 30) c.fillRect(x, cy - 46, 4, 92);
+      c.fillStyle = "#a87a4f"; c.fillRect(p.x + 8, cy - 52, p.w - 120, 8); c.fillRect(p.x + 8, cy + 44, p.w - 120, 8);
+      for (let i = 0; i < 5; i++) umbrella(p.x + 90 + i * 105, cy + pick([-26, 26]), pick(["#ff5d5d", "#ffd166", "#54c8ff", "#ff6bcf"]));
+      boat(p.x + 150, p.y + 92, 1.15, "#c94f30"); boat(p.x + 430, p.y + p.h - 88, 1, "#2e6f8e");
+      // lighthouse
+      const lx = p.x + p.w - 66, ly = cy;
+      c.fillStyle = "#e8dcc0"; c.beginPath(); c.ellipse(lx, ly + 58, 52, 20, 0, 0, 7); c.fill();
+      for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? "#ffffff" : "#e05252"; c.fillRect(lx - 19 + i * 2, ly + 46 - i * 30, 38 - i * 4, 30); }
+      c.fillStyle = "#ffe93d"; c.beginPath(); c.arc(lx, ly - 84, 13, 0, 7); c.fill();
+      c.fillStyle = "#3a3a3a"; c.beginPath(); c.moveTo(lx - 19, ly - 92); c.lineTo(lx, ly - 118); c.lineTo(lx + 19, ly - 92); c.closePath(); c.fill();
+    } else if (p.kind === "airport") {
+      c.fillStyle = "#a8b8a0"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.fillStyle = "#4a4f57"; roundRect(p.x + 205, p.y + 58, p.w - 228, 84, 10); c.fill(); // runway
+      c.strokeStyle = "#ffffff"; c.lineWidth = 4; c.setLineDash([22, 16]);
+      c.beginPath(); c.moveTo(p.x + 218, cy); c.lineTo(p.x + p.w - 34, cy); c.stroke(); c.setLineDash([]);
+      c.fillStyle = "#e8f2f7"; roundRect(p.x + 18, p.y + 30, 168, p.h - 60, 14); c.fill(); // terminal
+      c.fillStyle = "#3a7bd5"; roundRect(p.x + 28, p.y + 42, 148, 52, 10); c.fill();
+      c.fillStyle = "rgba(255,255,255,0.65)";
+      for (let wx = p.x + 38; wx < p.x + 165; wx += 30) c.fillRect(wx, p.y + p.h - 62, 18, 26);
+      // plane
+      const px = p.x + 292, py = cy - 6;
+      c.fillStyle = "#ffffff"; c.beginPath(); c.ellipse(px, py, 52, 13, 0, 0, 7); c.fill();
+      c.fillStyle = "#3a7bd5";
+      c.beginPath(); c.moveTo(px - 8, py); c.lineTo(px + 16, py - 40); c.lineTo(px + 30, py - 40); c.lineTo(px + 14, py); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(px - 8, py); c.lineTo(px + 16, py + 40); c.lineTo(px + 30, py + 40); c.lineTo(px + 14, py); c.closePath(); c.fill();
+      c.fillStyle = "#e05252";
+      c.beginPath(); c.moveTo(px - 52, py); c.lineTo(px - 66, py - 24); c.lineTo(px - 52, py - 24); c.lineTo(px - 40, py); c.closePath(); c.fill();
+    } else if (p.kind === "station") {
+      c.fillStyle = "#d9c9a8"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.fillStyle = "#9a8f7d"; c.fillRect(p.x, p.y + 18, p.w, 44);
+      c.fillStyle = "#6a5a45";
+      for (let x = p.x + 8; x < p.x + p.w; x += 30) c.fillRect(x, p.y + 20, 7, 40);
+      c.fillStyle = "#c9ced4"; c.fillRect(p.x, p.y + 27, p.w, 4); c.fillRect(p.x, p.y + 49, p.w, 4);
+      for (let i = 0; i < 3; i++) { // train cars
+        const tx = p.x + 26 + i * 112;
+        c.fillStyle = ["#e05252", "#3a7bd5", "#2e9e57"][i]; roundRect(tx, p.y + 8, 100, 58, 12); c.fill();
+        c.fillStyle = "#ffffff"; roundRect(tx + 10, p.y + 18, 80, 20, 6); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.8)"; c.fillRect(tx + 12, p.y + 46, 76, 8);
+      }
+      c.fillStyle = "#b8a888"; c.fillRect(p.x + 14, p.y + 78, p.w - 28, p.h - 92); // platform
+      c.fillStyle = "#8e5a2e"; roundRect(p.x + 24, p.y + p.h - 46, 150, 34, 8); c.fill(); // station house
+      c.fillStyle = "#ffffff"; c.font = "800 19px 'Trebuchet MS', sans-serif"; c.textAlign = "center";
+      c.fillText("STATION", p.x + 99, p.y + p.h - 23);
+    } else {
+      c.fillStyle = p.color; c.fillRect(p.x, p.y, p.w, p.h);
+    }
+    c.restore();
+    c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 3;
+    roundRect(p.x, p.y, p.w, p.h, 42); c.stroke();
+    if (p.kind === "park") label(p, cx, cy + 10, 32);
+    else if (p.kind === "beach") label(p, p.x + p.w * 0.26, p.y + 46, 32);
+    else if (p.kind === "airport" || p.kind === "station") label(p, p.x + 102, p.y + 26, 24);
+    else label(p, cx, p.y + 42, 32);
+  }
+
+  // ---- roads + sidewalks + crosswalks ----
+  c.fillStyle = "#cfd4d8";
+  for (const x of ROADS_X) c.fillRect(x - ROAD_W / 2 - 9, 0, ROAD_W + 18, H);
+  for (const y of ROADS_Y) c.fillRect(0, y - ROAD_W / 2 - 9, W, ROAD_W + 18);
+  c.fillStyle = "#4a4f57";
+  for (const x of ROADS_X) c.fillRect(x - ROAD_W / 2, 0, ROAD_W, H);
+  for (const y of ROADS_Y) c.fillRect(0, y - ROAD_W / 2, W, ROAD_W);
+  c.strokeStyle = "#f7e08a"; c.lineWidth = 3; c.setLineDash([22, 18]);
+  for (const x of ROADS_X) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+  for (const y of ROADS_Y) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  c.setLineDash([]);
+  c.fillStyle = "rgba(255,255,255,0.85)";
+  for (const rx of ROADS_X) for (const ry of ROADS_Y) {
+    for (let i = -2; i <= 2; i++) {
+      c.fillRect(rx + i * 11 - 3.5, ry - ROAD_W / 2 - 22, 7, 17);
+      c.fillRect(rx + i * 11 - 3.5, ry + ROAD_W / 2 + 5, 7, 17);
+      c.fillRect(rx - ROAD_W / 2 - 22, ry + i * 11 - 3.5, 17, 7);
+      c.fillRect(rx + ROAD_W / 2 + 5, ry + i * 11 - 3.5, 17, 7);
+    }
+  }
+  // street names
+  c.fillStyle = "rgba(255,255,255,0.78)"; c.font = "700 19px 'Trebuchet MS', sans-serif"; c.textAlign = "center";
+  const streetNames = ["M A P L E   S T R E E T", "S U N S E T   A V E N U E", "L A K E S I D E   R O A D", "H A R B O R   B O U L E V A R D"];
+  ROADS_Y.forEach((y, i) => { c.fillText(streetNames[i], 1050, y + 7); c.fillText(streetNames[i], 3150, y + 7); });
+  const aveNames = ["OAK AVENUE", "PINE AVENUE", "ELM AVENUE", "BIRCH AVENUE", "CEDAR AVENUE"];
+  ROADS_X.forEach((x, i) => {
+    c.save(); c.translate(x + 7, i % 2 ? 2100 : 900); c.rotate(-Math.PI / 2);
+    c.fillText(aveNames[i].split("").join(" "), 0, 0); c.restore();
+  });
+
+  // scattered trees + flowers
+  for (let i = 0; i < 850; i++) {
+    const x = rr(25, W - 25), y = rr(105, H - 25);
+    if (onRoad(x, y, 18) || inPoi(x, y, 5)) continue;
+    tree(x, y, rr(9, 16));
+  }
+  // houses
+  const WALLS = ["#fdf3e0", "#f7e8d8", "#e8f0f7", "#f7e0e8", "#e6f2e0", "#fdf6d8"];
+  for (const h of houses) {
+    c.fillStyle = "rgba(0,0,0,0.18)"; roundRect(h.x + 4, h.y + 5, h.w, h.h, 6); c.fill();
+    c.fillStyle = pick(WALLS); roundRect(h.x, h.y, h.w, h.h, 6); c.fill();
+    c.fillStyle = h.roof; roundRect(h.x + 3, h.y + 3, h.w - 6, h.h - 13, 5); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.3)"; c.fillRect(h.x + h.w / 2 - 2, h.y + 5, 4, h.h - 17);
+    c.fillStyle = "#9a6a55"; c.fillRect(h.x + h.w - 13, h.y + 6, 7, 9); // chimney
+    c.fillStyle = "rgba(255,255,255,0.55)"; c.fillRect(h.x + 8, h.y + h.h - 9, 9, 6); c.fillRect(h.x + h.w - 17, h.y + h.h - 9, 9, 6);
+    c.fillStyle = "#7a4a2b"; c.fillRect(h.x + h.w / 2 - 4, h.y + h.h - 10, 8, 10);
+  }
+  // landmark buildings
+  for (const p of POIS) {
+    if (p.outdoor) continue;
+    c.fillStyle = "rgba(0,0,0,0.22)"; roundRect(p.x + 6, p.y + 8, p.w, p.h, 14); c.fill();
+    c.fillStyle = p.color; roundRect(p.x, p.y, p.w, p.h, 14); c.fill();
+    c.fillStyle = p.roof; roundRect(p.x + 7, p.y + 7, p.w - 14, p.h - 42, 10); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.28)";
+    for (let i = 0; i < 3; i++) c.fillRect(p.x + 22 + i * (p.w - 70) / 2, p.y + 20, 26, 16); // roof units
+    c.fillStyle = "rgba(255,255,255,0.6)";
+    for (let wx = p.x + 18; wx < p.x + p.w - 24; wx += 34) c.fillRect(wx, p.y + p.h - 28, 18, 16);
+    c.fillStyle = "#5a4230"; c.fillRect(p.x + p.w / 2 - 11, p.y + p.h - 30, 22, 30); // door
+    if (p.kind === "hospital") {
+      c.fillStyle = "#ffffff"; c.beginPath(); c.arc(p.x + p.w - 44, p.y + 42, 25, 0, 7); c.fill();
+      c.fillStyle = "#e05252"; c.fillRect(p.x + p.w - 50, p.y + 27, 12, 30); c.fillRect(p.x + p.w - 59, p.y + 36, 30, 12);
+    } else if (p.kind === "observatory") {
+      c.fillStyle = "#e8ecf7"; c.beginPath(); c.arc(p.x + p.w - 58, p.y + 52, 38, Math.PI, 0); c.closePath(); c.fill();
+      c.strokeStyle = "#3a4a8e"; c.lineWidth = 9; c.lineCap = "round";
+      c.beginPath(); c.moveTo(p.x + p.w - 58, p.y + 46); c.lineTo(p.x + p.w - 8, p.y + 8); c.stroke();
+    } else if (p.kind === "castle") {
+      for (const [tx, ty] of [[p.x + 8, p.y + 8], [p.x + p.w - 8, p.y + 8], [p.x + 8, p.y + p.h - 8], [p.x + p.w - 8, p.y + p.h - 8]]) {
+        c.fillStyle = "#a89f92"; c.beginPath(); c.arc(tx, ty, 27, 0, 7); c.fill();
+        c.fillStyle = "#7a4a9e"; c.beginPath(); c.arc(tx, ty, 17, 0, 7); c.fill();
+      }
+      c.fillStyle = "#c94f30"; c.fillRect(p.x + p.w / 2 - 2, p.y + 16, 4, 34);
+      c.beginPath(); c.moveTo(p.x + p.w / 2 + 2, p.y + 16); c.lineTo(p.x + p.w / 2 + 30, p.y + 25); c.lineTo(p.x + p.w / 2 + 2, p.y + 34); c.closePath(); c.fill();
+    } else if (p.kind === "greenhouse") {
+      c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 4;
+      for (let x = p.x + 34; x < p.x + p.w - 14; x += 34) { c.beginPath(); c.moveTo(x, p.y + 12); c.lineTo(x, p.y + p.h - 42); c.stroke(); }
+      for (let i = 0; i < 22; i++) tree(rr(p.x + 26, p.x + p.w - 26), rr(p.y + 30, p.y + p.h - 56), rr(8, 13));
+    }
+    label(p, p.x + p.w / 2, p.y + p.h / 2 - 4, 24);
+  }
+  const fc = ["#ff6bcf", "#ffd166", "#ffffff", "#ff8fa3"];
+  for (let i = 0; i < 900; i++) {
+    const x = rr(15, W - 15), y = rr(105, H - 15);
+    if (onRoad(x, y, 5) || inPoi(x, y, 2)) continue;
+    c.fillStyle = pick(fc); c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill();
+  }
+})();
+// small copy for the minimap (cheap to redraw)
+const miniCanvas = document.createElement("canvas");
+miniCanvas.width = 440; miniCanvas.height = 300;
+miniCanvas.getContext("2d").drawImage(worldCanvas, 0, 0, 440, 300);
+
+// ---------- camera + canvas ----------
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+let viewW = 0, viewH = 0, dpr = 1;
+const cam = { x: W / 2, y: H / 2, scale: 0.4 };
+function fitScale() { return Math.min(viewW / W, viewH / H) * 1.02; }
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+  viewW = window.innerWidth; viewH = window.innerHeight;
+  canvas.width = viewW * dpr; canvas.height = viewH * dpr;
+}
+window.addEventListener("resize", resize);
+resize();
+// portrait phones start zoomed into the action; "Whole city" zooms back out
+cam.scale = viewW < viewH ? Math.max(fitScale(), viewH / H * 0.98) : fitScale();
+function clampCam() {
+  cam.scale = clamp(cam.scale, fitScale() * 0.85, 3.2);
+  const hw = viewW / cam.scale / 2, hh = viewH / cam.scale / 2;
+  cam.x = hw * 2 >= W ? W / 2 : clamp(cam.x, hw - 120, W - hw + 120);
+  cam.y = hh * 2 >= H ? H / 2 : clamp(cam.y, hh - 120, H - hh + 120);
+}
+function screenToWorld(sx, sy) {
+  return { x: cam.x + (sx - viewW / 2) / cam.scale, y: cam.y + (sy - viewH / 2) / cam.scale };
+}
+
+// ---------- simulation step ----------
+function step(simDt) {
+  const dtH = simDt * 0.1; // 1 real second = 6 game minutes; a day = 4 minutes
+  hour += dtH;
+  if (hour >= 24) {
+    hour -= 24; day++;
+    const taxes = Math.round(aliveCount * rr(2.5, 4));
+    treasury += taxes;
+    log("Day " + day + " dawns over Tiny City. Taxes collected: $" + taxes.toLocaleString() + ".");
+  }
+  for (let i = 0; i < POP; i++) {
+    const p = people[i];
+    if (p.state === "dead") { if (p.ghost < 1) p.ghost = Math.min(1, p.ghost + simDt * 0.25); continue; }
+    const n = p.needs;
+    for (let k = 0; k < 6; k++) n[k] = clamp(n[k] - DECAY[k] * dtH, 0, 100);
+    if (p.state === "walk") {
+      const wp = p.route[p.routeI] || { x: p.tx, y: p.ty };
+      const dx = wp.x - p.x, dy = wp.y - p.y;
+      const dist = Math.hypot(dx, dy), stepLen = p.speed * simDt;
+      if (dist <= stepLen || dist < 2) {
+        p.x = wp.x; p.y = wp.y; p.routeI++;
+        if (p.routeI >= p.route.length) arrive(p);
+      } else { p.x += dx / dist * stepLen; p.y += dy / dist * stepLen; }
+    } else { // acting
+      const def = ACTS[p.act];
+      n[def.need] = clamp(n[def.need] + def.rate * dtH, 0, 100);
+      if (def.also) n[def.also[0]] = clamp(n[def.also[0]] + def.also[1] * dtH, 0, 100);
+      p.actLeft -= dtH;
+      if (p.actLeft <= 0) finishAct(p);
+    }
+  }
+  // particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const q = particles[i];
+    q.life -= simDt; q.x += q.vx * simDt; q.y += q.vy * simDt; q.vy += (q.grav || 0) * simDt;
+    if (q.life <= 0) particles.splice(i, 1);
+  }
+  if (lightningFx) { lightningFx.t -= simDt; if (lightningFx.t <= 0) lightningFx = null; }
+}
+
+function burst(x, y, count, colors, spread, up) {
+  for (let i = 0; i < count && particles.length < 900; i++) {
+    particles.push({
+      x: x + rr(-spread, spread), y: y + rr(-spread, spread) * 0.6,
+      vx: rr(-30, 30), vy: rr(-up, -up * 0.3), grav: up > 60 ? 160 : -12,
+      life: rr(0.7, 1.8), size: rr(2.5, 5.5), color: pick(colors),
+    });
+  }
+}
+
+// ---------- rendering ----------
+let fpsEMA = 60;
+function draw(now) {
+  clampCam();
+  if (following && selected.state !== "dead") { cam.x = selected.x; cam.y = selected.y; clampCam(); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#3f8f52"; ctx.fillRect(0, 0, viewW, viewH);
+  ctx.translate(viewW / 2, viewH / 2);
+  ctx.scale(cam.scale, cam.scale);
+  ctx.translate(-cam.x, -cam.y);
+  ctx.drawImage(worldCanvas, 0, 0);
+
+  const hw = viewW / cam.scale / 2 + 30, hh = viewH / cam.scale / 2 + 30;
+  const x0 = cam.x - hw, x1 = cam.x + hw, y0 = cam.y - hh, y1 = cam.y + hh;
+  const detailed = cam.scale > 0.85;
+  const t = now / 1000;
+
+  // occupancy badges on landmarks
+  ctx.textAlign = "center";
+  for (const p of POIS) {
+    if (p.count < 1) continue;
+    if (p.x > x1 || p.x + p.w < x0 || p.y > y1 || p.y + p.h < y0) continue;
+    const label = p.count.toLocaleString() + (p.outdoor ? " here" : " inside");
+    const fs = clamp(13 / cam.scale, 13, 30);
+    ctx.font = "700 " + fs + "px 'Trebuchet MS', sans-serif";
+    const wdt = ctx.measureText(label).width + fs * 1.1;
+    const bh = fs * 1.55;
+    ctx.fillStyle = "rgba(6,40,34,0.85)";
+    ctx.beginPath(); ctx.roundRect(p.x + p.w / 2 - wdt / 2, p.y - bh - 6, wdt, bh, bh / 2); ctx.fill();
+    ctx.fillStyle = "#d9ffe8"; ctx.fillText(label, p.x + p.w / 2, p.y - bh / 2 + fs * 0.36 - 6);
+  }
+
+  // the 10,000 tiny people (only those on screen)
+  for (let i = 0; i < POP; i++) {
+    const p = people[i];
+    if (p.inside) continue;                       // indoors = hidden, counted in badge
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+    if (p.state === "dead") {
+      if (p.ghost >= 1) continue;
+      ctx.globalAlpha = 0.75 * (1 - p.ghost);
+      ctx.fillStyle = "#e8f6ff";
+      const gy = p.y - p.ghost * 90;
+      ctx.beginPath(); ctx.arc(p.x, gy - 6, 6, Math.PI, 0); ctx.lineTo(p.x + 6, gy + 7);
+      ctx.lineTo(p.x + 2, gy + 3); ctx.lineTo(p.x - 2, gy + 7); ctx.lineTo(p.x - 6, gy + 3); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    const bob = p.state === "walk" ? Math.abs(Math.sin(t * 9 + p.phase)) * 2.2
+              : p.act === "dance" ? Math.abs(Math.sin(t * 7 + p.phase)) * 5 : 0;
+    const sway = p.act === "dance" ? Math.sin(t * 7 + p.phase) * 3 : 0;
+    const px = p.x + sway, py = p.y - bob;
+    if (detailed) {
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 7, 6, 2.6, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = p.shirt;
+      ctx.beginPath(); ctx.roundRect(px - 4.6, py - 3, 9.2, 10, 3.5); ctx.fill();
+      ctx.fillStyle = p.skin;
+      ctx.beginPath(); ctx.arc(px, py - 7.5, 4.6, 0, 7); ctx.fill();
+      if (p.act === "dance") { // arms up!
+        ctx.strokeStyle = p.skin; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(px - 4, py - 1); ctx.lineTo(px - 8, py - 9 - bob);
+        ctx.moveTo(px + 4, py - 1); ctx.lineTo(px + 8, py - 9 - bob);
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = p.shirt; ctx.fillRect(px - 3.4, py - 3, 6.8, 8.5);
+      ctx.fillStyle = p.skin; ctx.fillRect(px - 3, py - 9.4, 6, 6);
+    }
+  }
+
+  // selected Sim marker + plumbob
+  if (selected.state !== "dead") {
+    const sx = selected.inside ? selected.inside.x + selected.inside.w / 2 : selected.x;
+    const sy = selected.inside ? selected.inside.y + selected.inside.h / 2 : selected.y;
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5 / cam.scale + 1;
+    ctx.beginPath(); ctx.arc(sx, sy + 2, 15 + Math.sin(t * 4) * 2, 0, 7); ctx.stroke();
+    const py2 = sy - 34 + Math.sin(t * 3) * 4;
+    ctx.fillStyle = "#2fd35f"; ctx.strokeStyle = "#0a5c2a"; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(sx, py2 - 13); ctx.lineTo(sx + 8, py2); ctx.lineTo(sx, py2 + 15); ctx.lineTo(sx - 8, py2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.beginPath(); ctx.moveTo(sx, py2 - 13); ctx.lineTo(sx + 8, py2); ctx.lineTo(sx, py2); ctx.closePath(); ctx.fill();
+  }
+
+  // god-power radius preview
+  if (power !== "select" && POWER_RADIUS[power] && mouseWorld) {
+    ctx.strokeStyle = "rgba(255,209,102,0.9)"; ctx.fillStyle = "rgba(255,209,102,0.13)";
+    ctx.lineWidth = 2.5 / cam.scale;
+    ctx.beginPath(); ctx.arc(mouseWorld.x, mouseWorld.y, POWER_RADIUS[power], 0, 7); ctx.fill(); ctx.stroke();
+  }
+
+  // particles
+  for (const q of particles) {
+    ctx.globalAlpha = clamp(q.life, 0, 1);
+    ctx.fillStyle = q.color;
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.size, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // lightning bolt
+  if (lightningFx) {
+    ctx.strokeStyle = "#fff7ae"; ctx.lineWidth = 5; ctx.lineJoin = "round";
+    ctx.shadowColor = "#ffe93d"; ctx.shadowBlur = 26;
+    ctx.beginPath();
+    let lx = lightningFx.x, ly = lightningFx.y - 420;
+    ctx.moveTo(lx, ly);
+    while (ly < lightningFx.y) { ly += rr(38, 70); lx += rr(-34, 34); ctx.lineTo(lx, Math.min(ly, lightningFx.y)); }
+    ctx.stroke(); ctx.shadowBlur = 0;
+  }
+
+  // day / night tint
+  const night = hour < 5.5 || hour > 20 ? 0.42
+    : hour < 7.5 ? 0.42 * (7.5 - hour) / 2
+    : hour > 18 ? 0.42 * (hour - 18) / 2 : 0;
+  if (night > 0.01) {
+    ctx.fillStyle = "rgba(10,16,60," + night + ")";
+    ctx.fillRect(x0 - 60, y0 - 60, (x1 - x0) + 120, (y1 - y0) + 120);
+    // warm windows glow at night
+    if (night > 0.2) {
+      ctx.fillStyle = "rgba(255,205,90,0.85)";
+      for (const p of POIS) {
+        if (p.outdoor) continue;
+        for (let wx = p.x + 22; wx < p.x + p.w - 24; wx += 34) ctx.fillRect(wx, p.y + p.h - 27, 13, 13);
+      }
+    }
+  }
+  // dawn / dusk warmth
+  const dusk = (hour > 17.5 && hour < 20) ? 0.14 * (1 - Math.abs(hour - 18.75) / 1.25) : 0;
+  if (dusk > 0.01) { ctx.fillStyle = "rgba(255,130,60," + dusk + ")"; ctx.fillRect(x0 - 60, y0 - 60, (x1 - x0) + 120, (y1 - y0) + 120); }
+}
+
+// ---------- minimap ----------
+const mini = document.getElementById("minimap");
+const mctx = mini.getContext("2d");
+function drawMinimap() {
+  mctx.drawImage(miniCanvas, 0, 0, mini.width, mini.height);
+  mctx.fillStyle = "rgba(255,255,255,0.9)";
+  for (let i = 0; i < POP; i += 6) {
+    const p = people[i];
+    if (p.state === "dead" || p.inside) continue;
+    mctx.fillRect(p.x / W * mini.width - 1, p.y / H * mini.height - 1, 2.4, 2.4);
+  }
+  const hw = viewW / cam.scale / 2, hh = viewH / cam.scale / 2;
+  mctx.strokeStyle = "#ffd166"; mctx.lineWidth = 3;
+  mctx.strokeRect((cam.x - hw) / W * mini.width, (cam.y - hh) / H * mini.height, hw * 2 / W * mini.width, hh * 2 / H * mini.height);
+}
+mini.addEventListener("pointerdown", (e) => {
+  const r = mini.getBoundingClientRect();
+  cam.x = (e.clientX - r.left) / r.width * W;
+  cam.y = (e.clientY - r.top) / r.height * H;
+  following = false; syncFollowBtn();
+});
+
+// ---------- HUD / panel ----------
+const $ = (id) => document.getElementById(id);
+const feedEl = $("feed"), feedLines = [];
+function log(msg) {
+  feedLines.unshift(msg);
+  if (feedLines.length > 4) feedLines.pop();
+  feedEl.innerHTML = feedLines.map((s) => "<div>" + s + "</div>").join("");
+}
+log("🌆 Tiny City grew HUGE — 60 places!");
+log("Zoo, stadium, beach, harbor & more…");
+log("10,000 tiny Sims are exploring. You're god.");
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+const needsEl = $("needs");
+needsEl.innerHTML = NEED_NAMES.map((n, i) =>
+  '<div class="need"><span>' + n + '</span><div class="bar"><div class="fill" id="need' + i + '"></div></div><span class="val" id="needV' + i + '"></span></div>'
+).join("");
+
+function moodOf(p) {
+  let s = 0; for (let i = 0; i < 6; i++) s += p.needs[i];
+  return s / 6;
+}
+function moodFace(m) {
+  return m > 78 ? "🤩 Thriving" : m > 62 ? "🙂 Happy" : m > 46 ? "😐 Okay" : m > 30 ? "😖 Struggling" : "😭 Miserable";
+}
+function updatePanel() {
+  const p = selected;
+  $("avatar").textContent = p.name[0];
+  $("avatar").style.background = p.shirt;
+  $("simName").textContent = p.name;
+  const jobTxt = p.age < 18 ? "Student at Sunny School" : p.job ? p.job.name + " at " + p.job.place.label : "Unemployed dreamer";
+  $("simSub").textContent = "Age " + p.age + " · " + p.trait + " · " + jobTxt;
+  $("simMood").textContent = p.state === "dead" ? "👻 Ghost" : moodFace(moodOf(p));
+  $("simMoney").textContent = "$" + p.money.toLocaleString();
+  for (let i = 0; i < 6; i++) {
+    const v = Math.round(p.needs[i]);
+    const fill = $("need" + i);
+    fill.style.width = v + "%";
+    fill.style.background = v > 55 ? "#2fd35f" : v > 30 ? "#ffd166" : "#ff5d5d";
+    $("needV" + i).textContent = v;
+  }
+  const doing = p.state === "dead" ? "Floating off to the great beyond…"
+    : p.state === "walk" ? "Walking to " + p.dest.label + " — " + ACTS[p.act].label.toLowerCase() + " next."
+    : ACTS[p.act].label + (p.inside ? " inside " + p.inside.label : " at " + p.dest.label) + ".";
+  $("simThought").textContent = "“" + p.thought + "”";
+  $("simGoal").textContent = "Doing: " + doing + "  ·  Goal: " + p.goal + ".";
+  $("simMemory").textContent = "Memory: " + p.memory;
+}
+
+function refreshStats() {
+  let alive = 0, working = 0, out = 0, moodSum = 0;
+  for (let i = 0; i < POP; i++) {
+    const p = people[i];
+    if (p.state === "dead") continue;
+    alive++; moodSum += moodOf(p);
+    if (!p.inside) out++;
+    if (p.state === "act" && p.act === "work") working++;
+  }
+  aliveCount = alive; workingCount = working; outCount = out;
+  avgMood = alive ? moodSum / alive : 0;
+  $("statPop").textContent = alive.toLocaleString();
+  const h12 = Math.floor(hour) % 12 === 0 ? 12 : Math.floor(hour) % 12;
+  const mins = String(Math.floor((hour % 1) * 60)).padStart(2, "0");
+  $("statClock").textContent = DAYS[(day - 1) % 7] + " " + h12 + ":" + mins + (hour < 12 ? " AM" : " PM");
+  $("statClock").nextElementSibling.textContent = "Day " + day + " · " + working.toLocaleString() + " at work";
+  $("statMoney").textContent = "$" + treasury.toLocaleString();
+  $("statMood").textContent = Math.round(avgMood) + "%";
+  $("statOutVal").textContent = out.toLocaleString();
+  updatePanel();
+}
+
+// ---------- god powers ----------
+const POWER_RADIUS = { bless: 330, snacks: 330, money: 330, lightning: 125 };
+function inRadius(x, y, r, fn) {
+  let count = 0;
+  for (const p of people) {
+    if (p.state === "dead") continue;
+    const dx = p.x - x, dy = p.y - y;
+    if (dx * dx + dy * dy <= r * r) { fn(p); count++; }
+  }
+  return count;
+}
+function applyPower(x, y) {
+  if (power === "bless") {
+    const n = inRadius(x, y, POWER_RADIUS.bless, (p) => {
+      for (let k = 0; k < 6; k++) p.needs[k] = clamp(p.needs[k] + 32, 0, 100);
+      p.memory = "Felt a warm blessing from the sky god.";
+    });
+    burst(x, y, 90, ["#b6ff5e", "#ffffff", "#ffd166"], 280, 90);
+    toast("✨ Blessed " + n.toLocaleString() + " Sims — all needs boosted!");
+    log("The god blessed " + n.toLocaleString() + " Sims.");
+  } else if (power === "snacks") {
+    const n = inRadius(x, y, POWER_RADIUS.snacks, (p) => {
+      p.needs[N_HUNGER] = clamp(p.needs[N_HUNGER] + 65, 0, 100);
+      p.memory = "Caught a snack that fell from the sky. Best day ever.";
+    });
+    burst(x, y - 130, 110, ["#ff9f43", "#ffd166", "#ff5d5d", "#b6ff5e"], 290, -40);
+    toast("🍔 Snacks rained on " + n.toLocaleString() + " Sims!");
+    log("Snacks fell from the sky on " + n.toLocaleString() + " Sims.");
+  } else if (power === "money") {
+    const n = inRadius(x, y, POWER_RADIUS.money, (p) => {
+      p.money += 60; p.needs[N_FUN] = clamp(p.needs[N_FUN] + 18, 0, 100);
+      p.memory = "Money rained from the sky. Still can't believe it.";
+    });
+    treasury -= n * 60;
+    burst(x, y - 130, 110, ["#ffd166", "#ffe93d", "#2fd35f"], 290, -40);
+    toast("💸 $60 rained on " + n.toLocaleString() + " Sims!");
+    log("The god rained money on " + n.toLocaleString() + " Sims.");
+  } else if (power === "lightning") {
+    lightningFx = { x, y, t: 0.45 };
+    let n = 0;
+    for (const p of people) {
+      if (p.state === "dead" || p.inside) continue;
+      const dx = p.x - x, dy = p.y - y;
+      if (dx * dx + dy * dy <= POWER_RADIUS.lightning * POWER_RADIUS.lightning) {
+        p.state = "dead"; p.ghost = 0; n++;
+        if (p.atOutdoor) { p.atOutdoor.count--; p.atOutdoor = null; }
+      }
+    }
+    burst(x, y, 70, ["#ffe93d", "#ffffff", "#9aa3ad"], 70, 130);
+    toast(n ? "⚡ Lightning smote " + n.toLocaleString() + " Sims!" : "⚡ Lightning struck — nobody was there.");
+    if (n) log("Lightning! " + n.toLocaleString() + " Sims became ghosts.");
+    refreshStats();
+  }
+}
+function cityParty() {
+  let n = 0;
+  for (const p of people) {
+    if (p.state === "dead") continue;
+    sendTo(p, P.stadium, "dance", "THE GOD DECLARED A CITY PARTY. TO THE STADIUM!");
+    p.memory = "The god threw a party for the whole city.";
+    n++;
+  }
+  burst(P.stadium.x + P.stadium.w / 2, P.stadium.y + P.stadium.h / 2, 160, SHIRTS, 260, 120);
+  toast("🎉 City party! Everyone to the Stadium!");
+  log("🎉 CITY PARTY — everyone to the Stadium!");
+}
+function callHome() {
+  let n = 0;
+  for (const p of people) {
+    if (p.state === "dead") continue;
+    sendTo(p, p.home, hour > 20 || hour < 6 ? "sleep" : "rest", "The god called everyone home.");
+    n++;
+  }
+  toast("🏠 " + n.toLocaleString() + " Sims are heading home.");
+  log("The god called everyone home.");
+}
+function newArrivals() {
+  let n = 0;
+  for (const p of people) {
+    if (p.state !== "dead") continue;
+    p.state = "act"; p.act = "rest"; p.actLeft = rr(0.2, 1);
+    p.x = p.home.x + p.home.w / 2; p.y = p.home.y + p.home.h / 2;
+    p.inside = p.home; p.home.count++; p.atOutdoor = null;
+    for (let k = 0; k < 6; k++) p.needs[k] = rr(60, 95);
+    p.memory = "Arrived in Tiny City as a brand-new Sim.";
+    p.thought = "New city, new life. Let's explore!";
+    n++;
+  }
+  if (n) { toast("🌱 " + n.toLocaleString() + " new Sims moved into Tiny City!"); log(n.toLocaleString() + " new arrivals moved in."); }
+  else toast("Nobody's missing — all 10,000 Sims are alive and well.");
+  refreshStats();
+}
+
+document.querySelectorAll("#godbar button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const pw = btn.dataset.power;
+    if (pw === "party") return cityParty();
+    if (pw === "home") return callHome();
+    if (pw === "arrivals") return newArrivals();
+    power = pw;
+    document.querySelectorAll("#godbar button").forEach((b) => b.classList.toggle("on", b === btn));
+    canvas.classList.toggle("armed", power !== "select");
+    if (power !== "select") toast("Tap anywhere in the city to use " + btn.textContent.trim() + ".");
+  });
+});
+
+// ---------- selection + commands ----------
+function selectAt(wx, wy) {
+  let best = null, bestD = 60 / cam.scale + 26;
+  for (const p of people) {
+    if (p.state === "dead") continue;
+    const px = p.inside ? p.inside.x + p.inside.w / 2 : p.x;
+    const py = p.inside ? p.inside.y + p.inside.h / 2 : p.y;
+    const d = Math.hypot(px - wx, py - wy);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  if (best) {
+    selected = best;
+    if (window.innerWidth <= 900) $("panel").classList.remove("collapsed");
+    updatePanel();
+    toast("Selected " + best.name + " — " + (best.job ? best.job.name : best.age < 18 ? "Student" : "Dreamer") + ", " + best.trait + ".");
+  }
+}
+document.querySelectorAll("[data-send]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const p = selected;
+    if (p.state === "dead") return toast(p.name + " is a ghost now. Try New Arrivals.");
+    const k = btn.dataset.send;
+    if (k === "food") sendTo(p, P.restaurant, "eat", "The god says: eat. Who am I to argue?");
+    if (k === "home") sendTo(p, p.home, "rest", "The god sent me home.");
+    if (k === "work") {
+      if (p.job) sendTo(p, p.job.place, "work", "The god sent me to work. Fine. FINE.");
+      else if (p.age < 18) sendTo(p, P.school, "school", "The god sent me to school.");
+      else return toast(p.name + " has no job to go to.");
+    }
+    if (k === "park") sendTo(p, P.park, "park", "The god wants me in the park. Lovely.");
+    if (k === "gym") sendTo(p, P.gym, "workout", "The god says gym. My legs say no.");
+    if (k === "fun") { const o = pick([[P.cinema, "fun"], [P.arcade, "fun"], [P.lake, "swim"], [P.amusement, "ride"], [P.zoo, "learn"], [P.bowling, "play"], [P.waterpark, "swim"], [P.stadium, "watch"]]); sendTo(p, o[0], o[1], "Fun, by divine decree!"); }
+    if (k === "beach") sendTo(p, P.beach, "swim", "The god says: beach day!");
+    if (k === "explore") { const o = pick([[P.zoo, "learn"], [P.museum, "learn"], [P.aquarium, "learn"], [P.castle, "learn"], [P.forest, "hike"], [P.mountain, "hike"], [P.pier, "relax"], [P.harbor, "relax"], [P.science, "learn"], [P.observatory, "learn"]]); sendTo(p, o[0], o[1], "The god sent me exploring the bigger map!"); }
+    p.memory = "Received a direct command from the god.";
+    updatePanel();
+  });
+});
+function syncFollowBtn() { $("followBtn").classList.toggle("on", following); $("followBtn").textContent = following ? "Following ✓" : "Follow"; }
+$("followBtn").addEventListener("click", () => { following = !following; syncFollowBtn(); });
+$("zoomSimBtn").addEventListener("click", () => {
+  cam.scale = 1.7; cam.x = selected.x; cam.y = selected.y;
+});
+$("blessSimBtn").addEventListener("click", () => {
+  for (let k = 0; k < 6; k++) selected.needs[k] = clamp(selected.needs[k] + 45, 0, 100);
+  selected.memory = "Personally blessed by the god. Feeling amazing.";
+  burst(selected.x, selected.y, 40, ["#b6ff5e", "#ffffff", "#ffd166"], 26, 80);
+  toast("✨ Blessed " + selected.name + "!");
+  updatePanel();
+});
+$("panelToggle").addEventListener("click", () => {
+  const panel = $("panel");
+  panel.classList.toggle("collapsed");
+  $("panelToggle").textContent = panel.classList.contains("collapsed") ? "▸" : "▾";
+});
+$("helpClose").addEventListener("click", () => { $("help").style.display = "none"; });
+
+// ---------- speed + zoom controls ----------
+function setSpeed(mul, btn) {
+  speedMul = mul; paused = mul === 0;
+  for (const id of ["spPause", "sp1", "sp2", "sp4"]) $(id).classList.toggle("on", $(id) === btn);
+}
+$("spPause").addEventListener("click", (e) => setSpeed(0, e.currentTarget));
+$("sp1").addEventListener("click", (e) => setSpeed(1, e.currentTarget));
+$("sp2").addEventListener("click", (e) => setSpeed(2, e.currentTarget));
+$("sp4").addEventListener("click", (e) => setSpeed(4, e.currentTarget));
+$("zoomIn").addEventListener("click", () => { cam.scale *= 1.35; });
+$("zoomOut").addEventListener("click", () => { cam.scale /= 1.35; });
+$("zoomFit").addEventListener("click", () => { cam.scale = fitScale(); cam.x = W / 2; cam.y = H / 2; following = false; syncFollowBtn(); });
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); paused ? setSpeed(1, $("sp1")) : setSpeed(0, $("spPause")); }
+  if (e.key === "+" || e.key === "=") cam.scale *= 1.2;
+  if (e.key === "-") cam.scale /= 1.2;
+});
+
+// ---------- pointer: pan / pinch / tap ----------
+let mouseWorld = null;
+const pointers = new Map();
+let downAt = null, dragged = false, pinchDist = 0;
+canvas.addEventListener("pointerdown", (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) { downAt = { x: e.clientX, y: e.clientY }; dragged = false; }
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+});
+canvas.addEventListener("pointermove", (e) => {
+  mouseWorld = screenToWorld(e.clientX, e.clientY);
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0) cam.scale *= d / pinchDist;
+    pinchDist = d; dragged = true;
+    return;
+  }
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) dragged = true;
+  if (dragged) { cam.x -= dx / cam.scale; cam.y -= dy / cam.scale; following = false; syncFollowBtn(); }
+});
+canvas.addEventListener("pointerup", (e) => {
+  pointers.delete(e.pointerId);
+  if (!dragged && downAt) {
+    const w = screenToWorld(e.clientX, e.clientY);
+    if (power === "select") selectAt(w.x, w.y);
+    else applyPower(w.x, w.y);
+  }
+  if (pointers.size === 0) downAt = null;
+});
+canvas.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); downAt = null; });
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const before = screenToWorld(e.clientX, e.clientY);
+  cam.scale *= e.deltaY < 0 ? 1.13 : 0.885;
+  clampCam();
+  const after = screenToWorld(e.clientX, e.clientY);
+  cam.x += before.x - after.x; cam.y += before.y - after.y;
+}, { passive: false });
+
+// ---------- main loop ----------
+let lastT = performance.now(), statTimer = 0, miniTimer = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - lastT) / 1000, 0.05);
+  lastT = now;
+  if (dt > 0) fpsEMA = fpsEMA * 0.95 + (1 / dt) * 0.05;
+  if (!paused) step(dt * speedMul);
+  draw(now);
+  statTimer += dt; miniTimer += dt;
+  if (statTimer > 0.3) { statTimer = 0; refreshStats(); }
+  if (miniTimer > 0.6) { miniTimer = 0; drawMinimap(); }
+}
+if (window.innerWidth <= 900) { $("panel").classList.add("collapsed"); $("panelToggle").textContent = "▸"; }
+refreshStats();
+drawMinimap();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
