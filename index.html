@@ -87,10 +87,19 @@
   #simSub { color: #9fd8ba; font-size: 12.5px; margin: 3px 0 10px; line-height: 1.4; }
   .moodline { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; }
   .moodline b { font-variant-numeric: tabular-nums; }
-  .need { display: grid; grid-template-columns: 64px 1fr 30px; align-items: center; gap: 8px; font-size: 12px; margin: 5px 0; }
+  .need { display: grid; grid-template-columns: 64px 1fr 30px; align-items: center; gap: 8px; font-size: 12px; margin: 3.5px 0; }
   .need .bar { height: 9px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; }
   .need .fill { height: 100%; border-radius: 99px; background: #2fd35f; transition: width .4s; }
   .need .val { text-align: right; font-variant-numeric: tabular-nums; color: #c9ecd8; }
+  .sectionTitle { margin: 13px 0 6px; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #ffd166; font-weight: 800; }
+  #jobCard {
+    margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(255,209,102,.1); border: 1px solid rgba(255,209,102,.28);
+    font-size: 12.5px; line-height: 1.55; color: #f7ecd2;
+  }
+  #jobCard b { color: #fff; }
+  #jobCard .bar { height: 9px; border-radius: 99px; background: rgba(255,255,255,.14); overflow: hidden; margin: 4px 0 6px; }
+  #jobCard .fill { height: 100%; border-radius: 99px; background: #ffd166; transition: width .4s; }
   #brain {
     margin-top: 12px; padding: 10px 12px; border-radius: 12px;
     background: rgba(182,255,94,.1); border: 1px solid rgba(182,255,94,.25);
@@ -148,13 +157,13 @@
     .stat { padding: 4px 8px; min-height: 34px; border-radius: 10px; }
     .stat b { font-size: 13px; }
     .stat span { font-size: 8.5px; }
-    #statFps, #statOut, #statTreasury { display: none; }
+    #statFps, #statOut, #statTreasury, #statJobs { display: none; }
     .btnrow { padding: 3px; gap: 4px; }
     .btnrow button { min-height: 34px; min-width: 34px; padding: 5px 9px; font-size: 13px; }
     #panel {
       left: 10px; right: 10px; width: auto; top: auto;
       bottom: calc(118px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-      max-height: 38vh;
+      max-height: 48vh;
     }
 
     #godbar { left: 6px; right: 6px; transform: none; max-width: none; }
@@ -174,7 +183,8 @@
     <div class="stat glass"><b id="statClock">Mon 9:30 AM</b><span>Day 1</span></div>
     <div class="stat glass" id="statTreasury"><b id="statMoney">$1,000,000</b><span>City treasury</span></div>
     <div class="stat glass"><b id="statMood">—</b><span>Avg mood</span></div>
-    <div class="stat glass" id="statOut"><b id="statOutVal">—</b><span>Out &amp; about</span></div>
+    <div class="stat glass" id="statJobs"><b id="statJobsVal">—</b><span>Have jobs</span></div>
+    <div class="stat glass" id="statOut"><b id="statOutVal">—</b><span>Eating · Job hunting</span></div>
     <div class="spacer"></div>
     <div class="btnrow glass" role="group" aria-label="Game speed">
       <button id="spPause" title="Pause (Space)">❚❚</button>
@@ -192,7 +202,7 @@
   <section id="help" class="glass">
     <button id="helpClose" aria-label="Close help">✕</button>
     <h2>You're the god of 10,000 tiny Sims</h2>
-    <p>Tiny City just got HUGE — 60 places across the map: a zoo, stadium, beach, harbor, amusement park, airport, forest and mountains. They live, work, eat, sleep and explore on their own AI. Drag to pan, scroll or pinch to zoom, tap any tiny person to inspect their brain — then use your God Powers below.</p>
+    <p>Your Sims are smart now: when they're hungry they cook at home, buy groceries, or pay for a meal they can afford. If they have no job, they pick a workplace that fits their stats, go apply, work shifts and get promoted. Tap any tiny person to see their stats, job level and exactly what their AI Brain decided — then use your God Powers below.</p>
   </section>
 
   <aside id="panel" class="glass" aria-label="Selected Sim">
@@ -201,6 +211,9 @@
     <p id="simSub">—</p>
     <div class="moodline"><span id="simMood">🙂 Happy</span><b id="simMoney">$0</b></div>
     <div id="needs"></div>
+    <div class="sectionTitle">Sim Stats — they grow by doing</div>
+    <div id="skills"></div>
+    <div id="jobCard"></div>
     <div id="brain">
       <div class="t">AI Brain</div>
       <p id="simThought">Thinking…</p>
@@ -208,7 +221,9 @@
       <p class="dim" id="simMemory"></p>
     </div>
     <div class="panelbtns">
-      <button data-send="food">Send to eat</button>
+      <button data-send="food">Get food</button>
+      <button data-send="job">Find a job</button>
+      <button data-send="groceries">Buy groceries</button>
       <button data-send="home">Send home</button>
       <button data-send="work">Send to work</button>
       <button data-send="park">Send to park</button>
@@ -410,24 +425,70 @@ const JOBS = [
   { name: "Scientist",     place: P.science,    wage: 310 },
   { name: "Market Farmer", place: P.farmers,    wage: 145 },
 ];
+// every Sim has stats 0-100; they grow from what the Sim actually does
+const SKILLS = ["cooking", "fitness", "smarts", "charisma", "creativity"];
+const SKILL_LABEL = { cooking: "Cooking", fitness: "Fitness", smarts: "Smarts", charisma: "Charisma", creativity: "Creativity" };
+const SKILL_COLOR = { cooking: "#ff9f43", fitness: "#2fd35f", smarts: "#54c8ff", charisma: "#ff6bcf", creativity: "#c39bff" };
+const JOB_RANKS = ["Trainee", "Junior", "Worker", "Skilled", "Senior", "Expert", "Lead", "Manager", "Master", "Legend"];
+function jobSkill(job) {
+  const n = job.name;
+  if (/Chef|Barista|Baker|Scooper|Farmer/.test(n)) return "cooking";
+  if (/Trainer|Yoga|Athlete|Lifeguard|Firefighter|Police|Sailor|Pilot|Conductor|Factory|Mail/.test(n)) return "fitness";
+  if (/Artist|Actor|DJ|Guide/.test(n)) return "creativity";
+  if (/Clerk|Shopkeeper|Bookseller|Spa|Nurse|Vet|Zookeeper|Ride/.test(n)) return "charisma";
+  return "smarts"; // Programmer, Doctor, Teacher, Banker, Scientist...
+}
+// meals a hungry Sim can buy, cheapest first — they only pick what they can afford
+const FOOD_PLACES = [
+  { place: P.icecream,   price: 7,  meal: "an ice cream" },
+  { place: P.tacos,      price: 8,  meal: "tacos" },
+  { place: P.bakery,     price: 9,  meal: "fresh bread and pastries" },
+  { place: P.foodtrucks, price: 10, meal: "food-truck snacks" },
+  { place: P.farmers,    price: 10, meal: "farmers-market food" },
+  { place: P.cafe,       price: 12, meal: "a café lunch" },
+  { place: P.pizza,      price: 14, meal: "pizza" },
+  { place: P.chocolate,  price: 11, meal: "chocolate treats" },
+  { place: P.restaurant, price: 24, meal: "a proper restaurant meal" },
+  { place: P.sushi,      price: 28, meal: "sushi" },
+];
+const GROCERY_PRICE = 28, GROCERY_MEALS = 5; // one shop = 5 home-cooked meals
+function makeStats(trait, age, job) {
+  const st = {};
+  for (const k of SKILLS) st[k] = Math.round(clamp(rr(12, 52) + (age > 30 ? 10 : 0), 5, 82));
+  if (trait === "Foodie") st.cooking += 24;
+  if (trait === "Athletic") st.fitness += 26;
+  if (trait === "Bookworm") st.smarts += 26;
+  if (trait === "Social" || trait === "Cheerful") st.charisma += 24;
+  if (trait === "Creative") st.creativity += 26;
+  if (trait === "Ambitious") st.smarts += 10;
+  if (job) st[jobSkill(job)] += 16;
+  for (const k of SKILLS) st[k] = clamp(st[k], 5, 95);
+  return st;
+}
+function bestSkill(p) {
+  let best = SKILLS[0];
+  for (const k of SKILLS) if (p.stats[k] > p.stats[best]) best = k;
+  return best;
+}
 const GOALS = ["save up $5,000","get promoted","make 10 new friends","run a marathon","paint a masterpiece","learn to cook like a pro","buy a bigger house","become famous in town","read 50 books","win the town dance-off","start a little business","swim across Mirror Lake","ride every ride at the amusement park","see a game at the stadium","hike to the Mountain Lookout","visit every animal at the zoo","sail from the harbor","explore the whole huge map"];
 
 // needs indexes
 const N_HUNGER = 0, N_ENERGY = 1, N_BLADDER = 2, N_HYGIENE = 3, N_FUN = 4, N_SOCIAL = 5;
 const NEED_NAMES = ["Hunger", "Energy", "Bladder", "Hygiene", "Fun", "Social"];
-const DECAY = [7, 5, 9.5, 4, 6, 5]; // per game hour
+const DECAY = [5.2, 4.5, 7.5, 3.5, 5, 4.5]; // per game hour
 
 const POP = 10000;
 const people = new Array(POP);
 for (let i = 0; i < POP; i++) {
   const age = ri(7, 78);
   const home = pick(houses);
-  const job = age < 18 ? null : (rnd() < 0.88 ? pick(JOBS) : null);
+  const job = age < 18 ? null : (rnd() < 0.86 ? pick(JOBS) : null);
+  const trait = pick(TRAITS);
   people[i] = {
     id: i,
     name: pick(FIRST) + " " + pick(LAST),
     age, home, job,
-    trait: pick(TRAITS),
+    trait,
     goal: pick(GOALS),
     x: home.x + home.w / 2, y: home.y + home.h / 2,
     tx: 0, ty: 0,
@@ -436,6 +497,12 @@ for (let i = 0; i < POP; i++) {
     dest: home, inside: home, atOutdoor: null,
     needs: [rr(45, 95), rr(45, 95), rr(45, 98), rr(45, 95), rr(35, 90), rr(35, 90)],
     money: Math.round(rr(40, 2200)),
+    stats: makeStats(trait, age, job),
+    level: job ? clamp(1 + Math.floor((age - 18) / 14) + ri(0, 2), 1, 8) : 0,
+    performance: Math.round(rr(45, 88)),
+    pantry: ri(0, 5),          // home-cooked meals waiting in their kitchen
+    meals: 0, shifts: 0, promotions: 0, applications: 0,
+    applyJob: null, planCost: 0, planMeal: "", nextJobHunt: 0,
     speed: rr(155, 235) * (age < 18 ? 1.15 : age > 65 ? 0.75 : 1),
     shirt: pick(SHIRTS), skin: pick(SKINS),
     shift: pick([8, 9, 9, 10, 13]),
@@ -448,7 +515,9 @@ for (let i = 0; i < POP; i++) {
   };
 }
 people[0].name = "Maya Rivera"; people[0].age = 28; people[0].job = JOBS[0]; people[0].trait = "Foodie";
+people[0].stats.cooking = 74; people[0].level = 4; people[0].performance = 68; people[0].pantry = 4;
 people[1].name = "Leo Kim";     people[1].age = 30; people[1].job = JOBS[2]; people[1].trait = "Creative";
+people[1].stats.creativity = 71; people[1].stats.cooking = 58; people[1].level = 3; people[1].pantry = 2;
 
 // ---------- game state ----------
 let day = 1, hour = 9.5;               // starts Monday 9:30 AM
@@ -465,6 +534,10 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // ---------- AI: where should this Sim go, and why? ----------
 const ACTS = {
   eat:     { label: "Eating",        need: N_HUNGER,  rate: 95,  hours: 0.8, cost: 18 },
+  cook:    { label: "Cooking at home", need: N_HUNGER, rate: 105, hours: 0.9, also: [N_FUN, 14] },
+  buyMeal: { label: "Buying & eating food", need: N_HUNGER, rate: 110, hours: 0.8, also: [N_FUN, 16] },
+  groceries:{ label: "Buying groceries", need: N_FUN, rate: 22, hours: 0.7 },
+  apply:   { label: "Applying for a job", need: N_SOCIAL, rate: 26, hours: 0.8 },
   sleep:   { label: "Sleeping",      need: N_ENERGY,  rate: 16,  hours: 6 },
   rest:    { label: "Resting at home", need: N_ENERGY, rate: 10, hours: 1.2 },
   toilet:  { label: "Bathroom break", need: N_BLADDER, rate: 220, hours: 0.25 },
@@ -509,7 +582,7 @@ function nearestRoad(v, roads) {
 function sendTo(p, place, act, thought) {
   if (p.inside) { p.inside.count--; const d = doorOf(p.inside); p.x = d.x; p.y = d.y; p.inside = null; }
   if (p.atOutdoor) { p.atOutdoor.count--; p.atOutdoor = null; }
-  p.dest = place; p.act = act; p.thought = thought;
+  p.dest = place; p.act = act; p.thought = thought; p.planCost = 0; p.planMeal = "";
   const t = place.inside ? doorOf(place) : spotIn(place);
   p.tx = t.x; p.ty = t.y; p.state = "walk";
   // route along the streets instead of walking over rooftops
@@ -539,8 +612,90 @@ function pickNear(p, places) {
   const sorted = places.slice().sort((a, b) => distTo(p, a) - distTo(p, b));
   return pick(sorted.slice(0, Math.min(3, sorted.length)));
 }
+function totalHours() { return day * 24 + hour; }
+function gainSkill(p, skill, amt) {
+  const before = Math.floor(p.stats[skill]);
+  p.stats[skill] = clamp(p.stats[skill] + amt, 0, 100);
+  if (Math.floor(p.stats[skill]) > before && p === selected)
+    log("⭐ " + p.name + "'s " + SKILL_LABEL[skill] + " went up to " + Math.floor(p.stats[skill]) + "!");
+}
+// --- SMART FOOD: cook from the pantry, buy groceries, or buy a meal they can afford ---
+function buyGroceries(p, reason) {
+  if (p.money < GROCERY_PRICE) return getFood(p, false);
+  const shop = pickNear(p, [P.market, P.farmers, P.mall]);
+  sendTo(p, shop, "groceries",
+    (reason || "My kitchen is empty") + " — buying groceries at " + shop.label + " for $" + GROCERY_PRICE +
+    " (that's " + GROCERY_MEALS + " home meals, cheaper than eating out). I have $" + p.money + ".");
+  p.planCost = GROCERY_PRICE;
+}
+function getFood(p, urgent) {
+  const hunger = Math.round(p.needs[N_HUNGER]);
+  // 1) food at home? Cooking is cheapest and trains Cooking.
+  const homeDist = distTo(p, p.home);
+  if (p.pantry > 0 && (p.money < 45 || p.stats.cooking >= 45 || homeDist < 650 || rnd() < 0.5)) {
+    return sendTo(p, p.home, "cook",
+      "I'm hungry (" + hunger + "%) and I have " + p.pantry + " meal" + (p.pantry === 1 ? "" : "s") +
+      " in my kitchen, so I'll cook at home and save my $" + p.money + ".");
+  }
+  // 2) empty kitchen, not starving, has money? Stock up first, then cook.
+  if (p.pantry === 0 && !urgent && hunger > 26 && p.money >= GROCERY_PRICE + 12 && rnd() < 0.55)
+    return buyGroceries(p, "I'm hungry (" + hunger + "%) and my kitchen is empty");
+  // 3) buy a meal — only places they can actually afford; broke Sims pick the cheapest.
+  const affordable = FOOD_PLACES.filter((f) => f.price <= p.money);
+  if (affordable.length) {
+    let choice;
+    if (p.money < 60) choice = affordable.slice().sort((a, b) => a.price + distTo(p, a.place) / 90 - (b.price + distTo(p, b.place) / 90))[0];
+    else {
+      const near = affordable.slice().sort((a, b) => distTo(p, a.place) - distTo(p, b.place)).slice(0, 4);
+      choice = pick(near);
+    }
+    sendTo(p, choice.place, "buyMeal",
+      "I'm hungry (" + hunger + "%), so I'm buying " + choice.meal + " at " + choice.place.label +
+      " for $" + choice.price + ". I have $" + p.money + ", so I can afford it.");
+    p.planCost = choice.price; p.planMeal = choice.meal;
+    return;
+  }
+  // 4) no food and no money: earn some first.
+  if (p.pantry > 0) return sendTo(p, p.home, "cook", "Hungry and broke ($" + p.money + ") — good thing I still have food at home to cook.");
+  if (p.job) return sendTo(p, p.job.place, "work",
+    "I'm hungry but I only have $" + p.money + " — no food at home either. Working a shift first so I can buy food.");
+  return jobHunt(p, "I'm hungry and I only have $" + p.money + " with no food at home, so I need a job to earn money for food");
+}
+// --- SMART JOBS: pick a workplace that fits their best stats, travel there, apply ---
+function chooseJob(p) {
+  let best = null, bestScore = -1e9;
+  for (let i = 0; i < 14; i++) {
+    const job = pick(JOBS), skill = jobSkill(job);
+    let score = p.stats[skill] * 1.25 + job.wage / 9 - distTo(p, job.place) / 85 + rr(0, 22);
+    if (p.trait === "Ambitious") score += job.wage / 12;
+    if (p.trait === "Lazy") score -= distTo(p, job.place) / 60;
+    if (score > bestScore) { bestScore = score; best = job; }
+  }
+  return best;
+}
+function jobHunt(p, reason) {
+  if (p.age < 18) return sendTo(p, P.school, "school", "I'm a student — school first, job later.");
+  if (p.job) return sendTo(p, p.job.place, "work", "I already work as a " + p.job.name + " — off to my shift.");
+  const job = chooseJob(p), skill = jobSkill(job);
+  p.applyJob = job;
+  sendTo(p, job.place, "apply",
+    (reason || "I don't have a job") + ". My best fit is " + job.name + " at " + job.place.label +
+    " — it uses " + SKILL_LABEL[skill] + " and mine is " + Math.round(p.stats[skill]) +
+    ". Going there to apply (pay is about $" + job.wage + " a shift).");
+}
 function leisure(p) {
   const t = p.trait;
+  if (p.money < 18) { // smart with money: free fun only
+    const free = [
+      [P.park, "park", "Only $" + p.money + " left, so free fun: Central Park."],
+      [P.library, "read", "Broke but happy — free books at the Library."],
+      [P.beach, "relax", "The beach is free and I have $" + p.money + ". Perfect."],
+      [p.home, "rest", "Saving money today — resting at home."],
+      [P.forest, "hike", "A free hike in the Pine Forest beats spending."],
+      [P.dogpark, "play", "Dog Park is free. Best deal in town."],
+    ];
+    const o = pick(free); return sendTo(p, o[0], o[1], o[2]);
+  }
   const options = [
     [P.park, "park", "It's a nice day — heading to Central Park."],
     [P.lake, "swim", "Fancy a swim in Mirror Lake."],
@@ -579,7 +734,7 @@ function leisure(p) {
     [P.pier, "relax", "The pier at night is so peaceful."]);
   if (t === "Athletic") options.push([P.gym, "workout", "Leg day. No excuses."], [P.lake, "swim", "Training swim at the lake."], [P.stadium, "watch", "Studying the pros at the stadium."], [P.mountain, "hike", "Mountain hike — best workout there is."]);
   if (t === "Bookworm") options.push([P.library, "read", "One more chapter. Or ten."], [P.bookstore, "read", "The Bookstore is calling."], [P.museum, "learn", "History is just stories that really happened."]);
-  if (t === "Foodie") options.push([P.restaurant, "eat", "I heard the restaurant has a new menu."], [P.bakery, "eat", "Warm bread from the bakery. Yes."], [P.sushi, "eat", "Sushi o'clock."], [P.chocolate, "eat", "The Chocolate Shop. Resistance is futile."], [P.foodtrucks, "eat", "Tasting my way around Food Truck Plaza."]);
+  if (t === "Foodie") options.push([P.restaurant, "buyMeal", "I heard the restaurant has a new menu."], [P.bakery, "buyMeal", "Warm bread from the bakery. Yes."], [P.sushi, "buyMeal", "Sushi o'clock."], [P.chocolate, "buyMeal", "The Chocolate Shop. Resistance is futile."], [P.foodtrucks, "buyMeal", "Tasting my way around Food Truck Plaza."]);
   if (t === "Social" || t === "Cheerful") options.push([P.park, "social", "I need people! Park time."], [P.hall, "social", "Everyone's at the hall today."], [P.dogpark, "social", "Dog Park people are the friendliest."], [P.nightclub, "dance", "Dancing with everyone at the Nightclub!"]);
   if (t === "Lazy" || t === "Chill") options.push([p.home, "rest", "Home, couch, snacks. Perfect."], [P.park, "park", "A slow stroll sounds good."], [P.beach, "relax", "Napping on Sunny Beach. Bliss."], [P.greenhouse, "relax", "Warm and quiet in the Greenhouse."]);
   if (t === "Creative") options.push([P.studio, "fun", "Feeling inspired — studio time."], [P.park, "park", "Sketching trees in the park."], [P.castle, "learn", "The Old Castle gives me story ideas."], [P.museum, "learn", "Art at the museum, fuel for my brain."]);
@@ -599,11 +754,12 @@ function decide(p) {
   const nightOwl = p.trait === "Night Owl";
   // emergencies first
   if (n[N_BLADDER] < 22) return sendTo(p, p.home, "toilet", "Bathroom. Now. Running home!");
-  if (n[N_HUNGER] < 20) return sendTo(p, pickNear(p, [P.cafe, P.restaurant, P.bakery, P.pizza, P.sushi, P.foodtrucks, P.tacos, P.farmers]), "eat", "I'm starving — food first, everything else later.");
+  if (n[N_HUNGER] < 24) return getFood(p, true); // starving: food plan first, everything else later
   if (n[N_ENERGY] < 14) return sendTo(p, p.home, "sleep", "I can barely keep my eyes open. Bed time.");
+  if (n[N_HUNGER] < 36) return getFood(p, true); // eat first — a 4-hour shift on an empty stomach is a bad plan
   // work / school schedule
   if (weekday && p.job && hour >= p.shift - 1 && hour < p.shift + 5 && p.lastWorkDay !== day)
-    return sendTo(p, p.job.place, "work", "Shift starts soon — off to work as a " + p.job.name + ".");
+    return sendTo(p, p.job.place, "work", "Shift starts soon — off to work as a level " + p.level + " " + p.job.name + " at " + p.job.place.label + ".");
   if (weekday && p.age < 18 && hour >= 7.5 && hour < 12 && p.lastSchoolDay !== day)
     return sendTo(p, P.school, "school", "School time. Hope there's no maths test.");
   // night
@@ -612,18 +768,28 @@ function decide(p) {
     if (n[N_ENERGY] < 78) return sendTo(p, p.home, "sleep", nightOwl ? "Even night owls need sleep eventually." : "It's late — heading home to sleep.");
   }
   if (hour >= 5.5 && hour < 8 && n[N_ENERGY] < 55) return sendTo(p, p.home, "sleep", "A little more sleep won't hurt.");
+  // SMART: hungry Sims get food before fun
+  if (n[N_HUNGER] < 55) return getFood(p, n[N_HUNGER] < 34);
+  // SMART: unemployed adults go and get a job during the day
+  if (!p.job && p.age >= 18 && hour >= 8 && hour < 19 && totalHours() >= p.nextJobHunt)
+    return jobHunt(p, p.money < 120
+      ? "I have no job and only $" + p.money + ", so I need work"
+      : "I don't have a job yet, and I want to earn my own money");
+  if (n[N_HUNGER] < 68) return getFood(p, false);
+  // SMART: empty kitchen + spare money = stock up before it becomes an emergency
+  if (p.pantry === 0 && p.money >= 70 && hour >= 8 && hour < 20 && rnd() < 0.4)
+    return buyGroceries(p, "My kitchen is empty");
   // lowest need wins
   let worst = 0;
   for (let i = 1; i < 6; i++) if (n[i] < n[worst]) worst = i;
   const threshold = p.trait === "Lazy" ? 42 : 58;
   if (n[worst] < threshold) {
     switch (worst) {
-      case N_HUNGER: return sendTo(p, pickNear(p, [P.cafe, P.restaurant, P.bakery, P.pizza, P.sushi, P.icecream, P.foodtrucks, P.tacos, P.chocolate, P.market, P.farmers]), "eat",
-        p.trait === "Foodie" ? "My stomach is composing a symphony. Restaurant!" : "Getting hungry — time to eat.");
+      case N_HUNGER: return getFood(p, false);
       case N_ENERGY: return sendTo(p, p.home, n[N_ENERGY] < 35 ? "sleep" : "rest", "Feeling drained. Home to recharge.");
       case N_BLADDER: return sendTo(p, pickNear(p, [p.home, P.mall, P.cafe, P.library, P.train]), "toilet", "Quick bathroom break.");
       case N_HYGIENE: { const r = rnd();
-        if (r < 0.35) return sendTo(p, P.spa, "spa", "Spa day. I deserve bubbles.");
+        if (r < 0.35 && p.money >= 30) return sendTo(p, P.spa, "spa", "Spa day ($25). I deserve bubbles.");
         if (r < 0.55) return sendTo(p, P.waterpark, "swim", "Waterpark counts as a bath. Probably.");
         return sendTo(p, p.home, "shower", "I need a shower before anyone notices."); }
       case N_FUN: return leisure(p);
@@ -631,8 +797,9 @@ function decide(p) {
         p.trait === "Social" ? "I haven't talked to anyone in ages!" : "Could use some company.");
     }
   }
-  // broke? pick up a gig shift
-  if (p.money < 25 && p.job) return sendTo(p, p.job.place, "work", "Wallet's empty — picking up extra work.");
+  // broke? earn money instead of spending it
+  if (p.money < 25 && p.job) return sendTo(p, p.job.place, "work", "Wallet's nearly empty ($" + p.money + ") — picking up an extra shift to earn money.");
+  if (p.money < 25 && !p.job && p.age >= 18 && hour >= 7 && hour < 21) return jobHunt(p, "I only have $" + p.money + " and no job, so earning money comes first");
   leisure(p);
 }
 
@@ -646,26 +813,88 @@ function arrive(p) {
     p.x = rr(place.x + 8, place.x + place.w - 8);
     p.y = rr(place.y + 8, place.y + place.h - 8);
   } else { p.atOutdoor = place; place.count++; }
-  if (def.cost && p.money >= def.cost) { p.money -= def.cost; treasury += Math.round(def.cost * 0.2); }
+  const cost = p.act === "buyMeal" ? (p.planCost || 16) : p.act === "groceries" ? GROCERY_PRICE : def.cost;
+  if (cost && p.money >= cost) { p.money -= cost; treasury += Math.round(cost * 0.2); }
+  if (p.act === "cook") {
+    if (p.pantry > 0) p.pantry--;
+    else { p.actLeft = p.actTotal = 0.25; p.thought = "Wait — my kitchen is empty! I need groceries or a bought meal."; }
+  }
+  if (p.act === "apply" && p.applyJob)
+    p.thought = "I'm at " + place.label + " applying to be a " + p.applyJob.name + ". My " +
+      SKILL_LABEL[jobSkill(p.applyJob)] + " is " + Math.round(p.stats[jobSkill(p.applyJob)]) + " — fingers crossed!";
   if (p.act === "work") p.lastWorkDay = day;
   if (p.act === "school") p.lastSchoolDay = day;
 }
 
 function finishAct(p) {
-  if (p.act === "work" && p.job) {
-    const pay = Math.round(p.job.wage * rr(0.9, 1.25));
-    p.money += pay; treasury += Math.round(pay * 0.1);
-    p.memory = "Earned $" + pay + " working as a " + p.job.name + ".";
-  } else if (p.act === "eat") p.memory = "Had a great meal at " + p.dest.label + ".";
-  else if (p.act === "dance") p.memory = "Danced at the city party until my feet hurt.";
-  else if (p.act === "swim") p.memory = "Went swimming in Mirror Lake.";
-  else if (p.act === "school") p.memory = "Learned something new at school.";
-  else if (p.act === "ride") p.memory = "Rode the roller coaster at the Amusement Park. Screamed a lot.";
-  else if (p.act === "hike") p.memory = "Went hiking at " + p.dest.label + ". Legs are jelly.";
-  else if (p.act === "watch") p.memory = "Watched something great at " + p.dest.label + ".";
-  else if (p.act === "learn") p.memory = "Explored " + p.dest.label + " and learned cool stuff.";
-  else if (p.act === "play") p.memory = "Had a blast playing at " + p.dest.label + ".";
-  else if (p.act === "relax") p.memory = "Relaxed at " + p.dest.label + ". Feeling recharged.";
+  const act = p.act;
+  if (act === "work" && p.job) {
+    const skill = jobSkill(p.job);
+    const mood = moodOf(p);
+    // good needs + good skill = better performance; exhausted Sims slip
+    p.performance = clamp(p.performance + 2.5 + p.stats[skill] / 22 + (mood - 45) / 12 + rr(0, 3), 0, 100);
+    const wage = Math.round(p.job.wage * (1 + (p.level - 1) * 0.18) * (0.85 + p.performance / 220));
+    p.money += wage; treasury += Math.round(wage * 0.1);
+    p.shifts++; gainSkill(p, skill, rr(0.5, 1.1));
+    p.memory = "Earned $" + wage + " working as a level " + p.level + " " + p.job.name +
+      " (performance " + Math.round(p.performance) + "%).";
+    if (p.performance >= 100 && p.level < 10) {
+      p.level++; p.promotions++; p.performance = 55;
+      const bonus = 60 * p.level; p.money += bonus;
+      p.memory = "PROMOTED to level " + p.level + " " + p.job.name + " (" + JOB_RANKS[p.level - 1] + ")! Bonus $" + bonus + ".";
+      p.thought = "I got promoted! Level " + p.level + " " + p.job.name + " now — and a $" + bonus + " bonus!";
+      burst(p.x, p.y, 34, ["#ffd166", "#b6ff5e", "#ffffff"], 24, 95);
+      if (p === selected || rnd() < 0.04) log("🎉 " + p.name + " was promoted to level " + p.level + " " + p.job.name + "!");
+    }
+  } else if (act === "apply" && p.applyJob) {
+    const job = p.applyJob, skill = jobSkill(job);
+    p.applications++;
+    const chance = clamp(0.34 + p.stats[skill] / 190 + p.stats.charisma / 420 + (p.trait === "Ambitious" ? 0.06 : 0), 0.3, 0.93);
+    gainSkill(p, "charisma", rr(0.3, 0.7));
+    if (rnd() < chance) {
+      p.job = job; p.level = 1; p.performance = 55; p.applyJob = null; p.lastWorkDay = -1;
+      p.memory = "Got hired as a " + job.name + " at " + job.place.label + " after applying in person!";
+      if (p === selected || rnd() < 0.05) log("💼 " + p.name + " got a job as a " + job.name + " at " + job.place.label + "!");
+      if (hour >= 7 && hour < 19)
+        return sendTo(p, job.place, "work", "I GOT THE JOB! I'm a " + job.name + " at " + job.place.label + " now. Starting my first shift right away!");
+      return sendTo(p, p.home, "rest", "I GOT THE JOB! I'm a " + job.name + " at " + job.place.label + ". First shift tomorrow — home to celebrate.");
+    }
+    p.applyJob = null; p.nextJobHunt = totalHours() + rr(2.5, 6);
+    p.memory = "Applied to be a " + job.name + " at " + job.place.label + " but didn't get it. Will try somewhere else.";
+    p.thought = "I didn't get the " + job.name + " job. That's okay — I'll build my " + SKILL_LABEL[skill] + " and apply somewhere else soon.";
+    if (p === selected) log("📝 " + p.name + " didn't get the " + job.name + " job — they'll try again.");
+  } else if (act === "groceries") {
+    p.pantry += GROCERY_MEALS;
+    p.memory = "Bought groceries at " + p.dest.label + " — now I have " + p.pantry + " home meals ready.";
+    if (p.needs[N_HUNGER] < 72)
+      return sendTo(p, p.home, "cook", "Groceries bought! Now home to cook — I have " + p.pantry + " meals in my kitchen.");
+  } else if (act === "cook") {
+    p.meals++; gainSkill(p, "cooking", rr(0.6, 1.3));
+    p.memory = "Cooked a meal at home (Cooking " + Math.round(p.stats.cooking) + "). " + p.pantry + " meals left in the kitchen.";
+  } else if (act === "buyMeal" || act === "eat") {
+    p.meals++;
+    p.memory = "Bought " + (p.planMeal || "a meal") + " at " + p.dest.label + " and ate it. Hunger solved.";
+  } else if (act === "workout" || act === "hike" || act === "swim") {
+    gainSkill(p, "fitness", rr(0.6, 1.2));
+    p.memory = act === "swim" ? "Went swimming. Fitness " + Math.round(p.stats.fitness) + " now."
+      : act === "hike" ? "Went hiking at " + p.dest.label + ". Legs are jelly, Fitness up."
+      : "Worked out at the gym. Fitness " + Math.round(p.stats.fitness) + " now.";
+  } else if (act === "read" || act === "learn" || act === "school") {
+    gainSkill(p, "smarts", rr(0.5, 1.1));
+    p.memory = act === "school" ? "Learned something new at school. Smarts " + Math.round(p.stats.smarts) + "."
+      : "Learned cool stuff at " + p.dest.label + ". Smarts " + Math.round(p.stats.smarts) + ".";
+  } else if (act === "social" || act === "dance" || act === "play") {
+    gainSkill(p, "charisma", rr(0.5, 1.1));
+    p.memory = act === "dance" ? "Danced until my feet hurt. Charisma " + Math.round(p.stats.charisma) + "."
+      : "Hung out with people at " + p.dest.label + ". Charisma " + Math.round(p.stats.charisma) + ".";
+  } else if (act === "fun" && (p.dest === P.studio || p.dest === P.theater || p.dest === P.cinema)) {
+    gainSkill(p, "creativity", rr(0.6, 1.2));
+    p.memory = "Made something creative at " + p.dest.label + ". Creativity " + Math.round(p.stats.creativity) + ".";
+  } else if (act === "shop") {
+    p.memory = "Went shopping at " + p.dest.label + ". Wallet: $" + p.money + ".";
+  } else if (act === "ride") p.memory = "Rode the roller coaster at the Amusement Park. Screamed a lot.";
+  else if (act === "watch") p.memory = "Watched something great at " + p.dest.label + ".";
+  else if (act === "relax" || act === "park") p.memory = "Relaxed at " + p.dest.label + ". Feeling recharged.";
   decide(p);
 }
 
@@ -1210,6 +1439,8 @@ function draw(now) {
   }
 
   // the 10,000 tiny people (only those on screen)
+  let bubbles = 0;
+  const BUBBLE = { cook: "🍳", buyMeal: "🍔", eat: "🍔", groceries: "🛒", apply: "💼", work: "⭐" };
   for (let i = 0; i < POP; i++) {
     const p = people[i];
     if (p.inside) continue;                       // indoors = hidden, counted in badge
@@ -1246,9 +1477,26 @@ function draw(now) {
       ctx.fillStyle = p.shirt; ctx.fillRect(px - 3.4, py - 3, 6.8, 8.5);
       ctx.fillStyle = p.skin; ctx.fillRect(px - 3, py - 9.4, 6, 6);
     }
+    // visible plan bubble: food, groceries, job hunting, work
+    if (detailed && bubbles < 130 && BUBBLE[p.act] && (p.state === "walk" || p.act === "apply")) {
+      bubbles++;
+      const bx = px + 11, by = py - 20;
+      ctx.fillStyle = "rgba(255,255,255,0.94)";
+      ctx.beginPath(); ctx.arc(bx, by, 8.5, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + 5, py - 12, 3, 0, 7); ctx.fill();
+      ctx.font = "10px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(BUBBLE[p.act], bx, by + 3.5);
+    }
   }
 
   // selected Sim marker + plumbob
+  if (selected.state !== "dead" && selected.state === "walk" && selected.route.length) {
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 2.2 / cam.scale + 0.6;
+    ctx.setLineDash([9 / cam.scale + 3, 7 / cam.scale + 3]);
+    ctx.beginPath(); ctx.moveTo(selected.x, selected.y);
+    for (let i = selected.routeI; i < selected.route.length; i++) ctx.lineTo(selected.route[i].x, selected.route[i].y);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
   if (selected.state !== "dead") {
     const sx = selected.inside ? selected.inside.x + selected.inside.w / 2 : selected.x;
     const sy = selected.inside ? selected.inside.y + selected.inside.h / 2 : selected.y;
@@ -1340,9 +1588,9 @@ function log(msg) {
   if (feedLines.length > 4) feedLines.pop();
   feedEl.innerHTML = feedLines.map((s) => "<div>" + s + "</div>").join("");
 }
-log("🌆 Tiny City grew HUGE — 60 places!");
-log("Zoo, stadium, beach, harbor & more…");
-log("10,000 tiny Sims are exploring. You're god.");
+log("🧠 Smart Sims: cook, buy food, get jobs!");
+log("Hungry? They cook or buy an affordable meal.");
+log("No job? They apply where their stats fit.");
 
 let toastTimer = null;
 function toast(msg) {
@@ -1353,6 +1601,11 @@ function toast(msg) {
 const needsEl = $("needs");
 needsEl.innerHTML = NEED_NAMES.map((n, i) =>
   '<div class="need"><span>' + n + '</span><div class="bar"><div class="fill" id="need' + i + '"></div></div><span class="val" id="needV' + i + '"></span></div>'
+).join("");
+
+const skillsEl = $("skills");
+skillsEl.innerHTML = SKILLS.map((k) =>
+  '<div class="need"><span>' + SKILL_LABEL[k] + '</span><div class="bar"><div class="fill" id="skill_' + k + '" style="background:' + SKILL_COLOR[k] + '"></div></div><span class="val" id="skillV_' + k + '"></span></div>'
 ).join("");
 
 function moodOf(p) {
@@ -1367,7 +1620,9 @@ function updatePanel() {
   $("avatar").textContent = p.name[0];
   $("avatar").style.background = p.shirt;
   $("simName").textContent = p.name;
-  const jobTxt = p.age < 18 ? "Student at Sunny School" : p.job ? p.job.name + " at " + p.job.place.label : "Unemployed dreamer";
+  const jobTxt = p.age < 18 ? "Student at Sunny School"
+    : p.job ? "Level " + p.level + " " + p.job.name + " (" + JOB_RANKS[p.level - 1] + ") at " + p.job.place.label
+    : "No job yet — job hunting";
   $("simSub").textContent = "Age " + p.age + " · " + p.trait + " · " + jobTxt;
   $("simMood").textContent = p.state === "dead" ? "👻 Ghost" : moodFace(moodOf(p));
   $("simMoney").textContent = "$" + p.money.toLocaleString();
@@ -1378,6 +1633,28 @@ function updatePanel() {
     fill.style.background = v > 55 ? "#2fd35f" : v > 30 ? "#ffd166" : "#ff5d5d";
     $("needV" + i).textContent = v;
   }
+  for (const k of SKILLS) {
+    const v = Math.round(p.stats[k]);
+    $("skill_" + k).style.width = v + "%";
+    $("skillV_" + k).textContent = v;
+  }
+  const happy = Math.round(moodOf(p));
+  if (p.age < 18) {
+    $("jobCard").innerHTML = "<b>Student</b> at Sunny School · Happiness <b>" + happy + "%</b><br>" +
+      "Kitchen meals at home: <b>" + p.pantry + "</b> · Meals eaten: <b>" + p.meals + "</b><br>" +
+      "Best stat: <b>" + SKILL_LABEL[bestSkill(p)] + " " + Math.round(p.stats[bestSkill(p)]) + "</b> — school grows Smarts.";
+  } else if (p.job) {
+    const wage = Math.round(p.job.wage * (1 + (p.level - 1) * 0.18));
+    $("jobCard").innerHTML = "<b>Level " + p.level + " " + p.job.name + "</b> · " + JOB_RANKS[p.level - 1] + " at " + p.job.place.label + "<br>" +
+      "Job performance <b>" + Math.round(p.performance) + "%</b> — reach 100% for a promotion" +
+      '<div class="bar"><div class="fill" style="width:' + Math.round(p.performance) + '%"></div></div>' +
+      "Pay ≈ <b>$" + wage + "/shift</b> · Shifts worked: <b>" + p.shifts + "</b> · Promotions: <b>" + p.promotions + "</b><br>" +
+      "Money: <b>$" + p.money.toLocaleString() + "</b> · Kitchen meals: <b>" + p.pantry + "</b> · Meals eaten: <b>" + p.meals + "</b> · Happiness: <b>" + happy + "%</b>";
+  } else {
+    $("jobCard").innerHTML = "<b>No job yet</b> — this Sim will go apply on their own.<br>" +
+      "Best stat: <b>" + SKILL_LABEL[bestSkill(p)] + " " + Math.round(p.stats[bestSkill(p)]) + "</b> · Applications sent: <b>" + p.applications + "</b><br>" +
+      "Money: <b>$" + p.money.toLocaleString() + "</b> · Kitchen meals: <b>" + p.pantry + "</b> · Meals eaten: <b>" + p.meals + "</b> · Happiness: <b>" + happy + "%</b>";
+  }
   const doing = p.state === "dead" ? "Floating off to the great beyond…"
     : p.state === "walk" ? "Walking to " + p.dest.label + " — " + ACTS[p.act].label.toLowerCase() + " next."
     : ACTS[p.act].label + (p.inside ? " inside " + p.inside.label : " at " + p.dest.label) + ".";
@@ -1387,12 +1664,15 @@ function updatePanel() {
 }
 
 function refreshStats() {
-  let alive = 0, working = 0, out = 0, moodSum = 0;
+  let alive = 0, working = 0, out = 0, moodSum = 0, employed = 0, adults = 0, eating = 0, hunting = 0;
   for (let i = 0; i < POP; i++) {
     const p = people[i];
     if (p.state === "dead") continue;
     alive++; moodSum += moodOf(p);
     if (!p.inside) out++;
+    if (p.age >= 18) { adults++; if (p.job) employed++; }
+    if (p.act === "cook" || p.act === "buyMeal" || p.act === "eat" || p.act === "groceries") eating++;
+    if (p.act === "apply") hunting++;
     if (p.state === "act" && p.act === "work") working++;
   }
   aliveCount = alive; workingCount = working; outCount = out;
@@ -1404,7 +1684,8 @@ function refreshStats() {
   $("statClock").nextElementSibling.textContent = "Day " + day + " · " + working.toLocaleString() + " at work";
   $("statMoney").textContent = "$" + treasury.toLocaleString();
   $("statMood").textContent = Math.round(avgMood) + "%";
-  $("statOutVal").textContent = out.toLocaleString();
+  $("statOutVal").textContent = eating.toLocaleString() + " · " + hunting.toLocaleString();
+  $("statJobsVal").textContent = adults ? Math.round(employed / adults * 100) + "%" : "—";
   updatePanel();
 }
 
@@ -1492,8 +1773,9 @@ function newArrivals() {
     p.x = p.home.x + p.home.w / 2; p.y = p.home.y + p.home.h / 2;
     p.inside = p.home; p.home.count++; p.atOutdoor = null;
     for (let k = 0; k < 6; k++) p.needs[k] = rr(60, 95);
+    p.pantry = 3; p.performance = 55;
     p.memory = "Arrived in Tiny City as a brand-new Sim.";
-    p.thought = "New city, new life. Let's explore!";
+    p.thought = p.job ? "New city, new life. I have a job and food at home — let's go!" : "New city, new life. First: find a job that fits my stats!";
     n++;
   }
   if (n) { toast("🌱 " + n.toLocaleString() + " new Sims moved into Tiny City!"); log(n.toLocaleString() + " new arrivals moved in."); }
@@ -1528,7 +1810,8 @@ function selectAt(wx, wy) {
     selected = best;
     if (window.innerWidth <= 900) $("panel").classList.remove("collapsed");
     updatePanel();
-    toast("Selected " + best.name + " — " + (best.job ? best.job.name : best.age < 18 ? "Student" : "Dreamer") + ", " + best.trait + ".");
+    toast("Selected " + best.name + " — " + (best.job ? "Level " + best.level + " " + best.job.name : best.age < 18 ? "Student" : "Job hunting") +
+      ", best stat " + SKILL_LABEL[bestSkill(best)] + " " + Math.round(best.stats[bestSkill(best)]) + ".");
   }
 }
 document.querySelectorAll("[data-send]").forEach((btn) => {
@@ -1536,12 +1819,20 @@ document.querySelectorAll("[data-send]").forEach((btn) => {
     const p = selected;
     if (p.state === "dead") return toast(p.name + " is a ghost now. Try New Arrivals.");
     const k = btn.dataset.send;
-    if (k === "food") sendTo(p, P.restaurant, "eat", "The god says: eat. Who am I to argue?");
+    if (k === "food") { p.needs[N_HUNGER] = Math.min(p.needs[N_HUNGER], 40); getFood(p, true); }
+    if (k === "job") {
+      if (p.job) return toast(p.name + " already works as a level " + p.level + " " + p.job.name + " at " + p.job.place.label + ".");
+      p.nextJobHunt = 0; jobHunt(p, "The god told me to get a job, and honestly I need one");
+    }
+    if (k === "groceries") {
+      if (p.money < GROCERY_PRICE) return toast(p.name + " only has $" + p.money + " — groceries cost $" + GROCERY_PRICE + ". They need a job or a shift first.");
+      buyGroceries(p, "The god sent me grocery shopping");
+    }
     if (k === "home") sendTo(p, p.home, "rest", "The god sent me home.");
     if (k === "work") {
       if (p.job) sendTo(p, p.job.place, "work", "The god sent me to work. Fine. FINE.");
       else if (p.age < 18) sendTo(p, P.school, "school", "The god sent me to school.");
-      else return toast(p.name + " has no job to go to.");
+      else { p.nextJobHunt = 0; jobHunt(p, "The god sent me to work, but I have no job yet — so I'm going to get one"); }
     }
     if (k === "park") sendTo(p, P.park, "park", "The god wants me in the park. Lovely.");
     if (k === "gym") sendTo(p, P.gym, "workout", "The god says gym. My legs say no.");
