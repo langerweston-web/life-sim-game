@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>Life Sim Game HTML — 10,000 Tiny Sims, Bigger World</title>
+<title>Life Sim Game HTML — 10,000 Tiny Sims + Fort Tiny Military Base</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -123,7 +123,7 @@
   #feed div:first-child { color: #fff; font-weight: 700; }
   #minimap {
     position: absolute; left: 10px; bottom: 10px; z-index: 4;
-    width: 220px; height: 150px; border-radius: 12px; cursor: pointer;
+    width: 256px; height: 150px; border-radius: 12px; cursor: pointer;
     border: 1px solid rgba(140,255,190,.3); background: #14532d;
   }
 
@@ -157,7 +157,7 @@
     .stat { padding: 4px 8px; min-height: 34px; border-radius: 10px; }
     .stat b { font-size: 13px; }
     .stat span { font-size: 8.5px; }
-    #statFps, #statOut, #statTreasury, #statJobs { display: none; }
+    #statFps, #statOut, #statTreasury, #statJobs, #statSoldiers { display: none; }
     .btnrow { padding: 3px; gap: 4px; }
     .btnrow button { min-height: 34px; min-width: 34px; padding: 5px 9px; font-size: 13px; }
     #panel {
@@ -184,6 +184,7 @@
     <div class="stat glass" id="statTreasury"><b id="statMoney">$1,000,000</b><span>City treasury</span></div>
     <div class="stat glass"><b id="statMood">—</b><span>Avg mood</span></div>
     <div class="stat glass" id="statJobs"><b id="statJobsVal">—</b><span>Have jobs</span></div>
+    <div class="stat glass" id="statSoldiers"><b id="statSoldiersVal">—</b><span>Soldiers at Fort Tiny</span></div>
     <div class="stat glass" id="statOut"><b id="statOutVal">—</b><span>Eating · Job hunting</span></div>
     <div class="spacer"></div>
     <div class="btnrow glass" role="group" aria-label="Game speed">
@@ -202,7 +203,7 @@
   <section id="help" class="glass">
     <button id="helpClose" aria-label="Close help">✕</button>
     <h2>You're the god of 10,000 tiny Sims</h2>
-    <p>Your Sims are smart now: when they're hungry they cook at home, buy groceries, or pay for a meal they can afford. If they have no job, they pick a workplace that fits their stats, go apply, work shifts and get promoted. Tap any tiny person to see their stats, job level and exactly what their AI Brain decided — then use your God Powers below.</p>
+    <p>Your Sims are smart now: when they're hungry they cook at home, buy groceries, or pay for a meal they can afford. If they have no job, they pick a workplace that fits their stats, go apply, work shifts and get promoted. There's also a whole military district in the east — barracks, an army airfield, training grounds and Fort Tiny. Sims can enlist, train, patrol, guard, help in emergencies and earn ranks from Private to General. Tap any tiny person to see their stats and AI Brain, press <b>Enlist in army</b> to sign them up, or call a <b>Military parade</b> from your God Powers below.</p>
   </section>
 
   <aside id="panel" class="glass" aria-label="Selected Sim">
@@ -223,6 +224,7 @@
     <div class="panelbtns">
       <button data-send="food">Get food</button>
       <button data-send="job">Find a job</button>
+      <button data-send="enlist">Enlist in army</button>
       <button data-send="groceries">Buy groceries</button>
       <button data-send="home">Send home</button>
       <button data-send="work">Send to work</button>
@@ -238,7 +240,7 @@
   </aside>
 
   <div id="feed" class="glass" aria-live="polite"></div>
-  <canvas id="minimap" width="440" height="300" aria-label="City minimap — tap to jump"></canvas>
+  <canvas id="minimap" width="512" height="300" aria-label="City minimap — tap to jump"></canvas>
 
   <nav id="godbar" class="glass" aria-label="God powers">
     <span class="glabel">God Powers</span>
@@ -249,6 +251,7 @@
     <button data-power="lightning"><span class="dot" style="background:#ffe93d"></span>Lightning</button>
     <button data-power="party"><span class="dot" style="background:#ff6bcf"></span>City party</button>
     <button data-power="home"><span class="dot" style="background:#54c8ff"></span>Call home</button>
+    <button data-power="parade"><span class="dot" style="background:#7a8a4f"></span>Military parade</button>
     <button data-power="arrivals"><span class="dot" style="background:#c39bff"></span>New arrivals</button>
   </nav>
 
@@ -272,8 +275,8 @@ function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
 // ---------- world layout ----------
-const W = 4400, H = 3000;
-const ROADS_X = [700, 1400, 2100, 2800, 3500], ROADS_Y = [600, 1200, 1800, 2400], ROAD_W = 54;
+const W = 5120, H = 3000;
+const ROADS_X = [700, 1400, 2100, 2800, 3500, 4400], ROADS_Y = [600, 1200, 1800, 2400], ROAD_W = 54;
 
 const POIS = [];
 function poi(type, label, x, y, w, h, color, roof, opts) {
@@ -346,9 +349,16 @@ P.tacos      = poi("food",   "Taco Stand",         2220,2750, 250, 160, "#ffd98a
 P.aquarium   = poi("fun",    "Aquarium",           2920,2520, 330, 210, "#8ad4f2", "#1f6f9e");
 P.science    = poi("fun",    "Science Center",     2920,2770, 300, 160, "#c9d9f2", "#3a5a9e");
 P.pier       = poi("social", "Ocean Pier",         3580,2480, 700, 450, "#4db8e8", "#2a7fb8", { inside: false, outdoor: true, kind: "pier" });
+// --- military district (east side): barracks, airfield, memorial, fort, training grounds ---
+P.barracks   = poi("military", "Army Barracks",    4520, 110, 520, 390, "#a8ad7d", "#5f6b3f", { kind: "barracks" });
+P.airfield   = poi("military", "Army Airfield",    4520, 660, 520, 470, "#9aa88a", "#5f6b3f", { inside: false, outdoor: true, kind: "airfield" });
+P.memorial   = poi("park",   "Memorial Park",      4520,1270, 520, 460, "#5da868", "#3d8b4f", { inside: false, outdoor: true, kind: "memorial" });
+P.fort       = poi("military", "Fort Tiny Military Base", 4520,1880, 520, 450, "#8a945f", "#5f6b3f", { inside: false, outdoor: true, kind: "fort" });
+P.training   = poi("military", "Training Grounds", 4520,2480, 520, 450, "#7fae5f", "#4f7a3a", { inside: false, outdoor: true, kind: "training" });
 
 const BY_TYPE = {};
 for (const p of POIS) (BY_TYPE[p.type] = BY_TYPE[p.type] || []).push(p);
+const PATROL_SPOTS = POIS.filter((p) => p.outdoor && p !== P.fort);
 
 function onRoad(x, y, pad) {
   for (const rx of ROADS_X) if (Math.abs(x - rx) < ROAD_W / 2 + pad) return true;
@@ -376,7 +386,7 @@ for (let gy = 70; gy < H - 60; gy += 56) {
 // ---------- people data ----------
 const FIRST = ["Maya","Leo","Ava","Noah","Mia","Liam","Zoe","Eli","Ivy","Owen","Ruby","Hugo","Nora","Felix","Luna","Amos","Cleo","Ezra","Freya","Silas","Tessa","Marco","Priya","Kenji","Anya","Diego","Sofia","Omar","Lena","Tobias","Ines","Ravi","Marta","Jonas","Elif","Casper","Noor","Alba","Ruben","Sana"];
 const LAST = ["Rivera","Kim","Novak","Haddad","Osei","Larsen","Moretti","Tanaka","Ivanov","Garcia","Nguyen","Smith","Khan","Dubois","Costa","Weber","Ali","Fischer","Rossi","Park","Silva","Berg","Nagy","Ortiz","Lind","Vidal","Kaur","Mensah","Frost","Aydin"];
-const TRAITS = ["Cheerful","Lazy","Ambitious","Social","Foodie","Athletic","Creative","Night Owl","Bookworm","Chill"];
+const TRAITS = ["Cheerful","Lazy","Ambitious","Social","Foodie","Athletic","Creative","Night Owl","Bookworm","Chill","Brave"];
 const SHIRTS = ["#ff5d5d","#ff9f43","#ffd166","#2fd35f","#54c8ff","#7b61ff","#ff6bcf","#00c2a8","#f2f2f2","#ff7b54","#4f9dff","#b6ff5e"];
 const SKINS = ["#ffe0bd","#f1c27d","#e0ac69","#c68642","#8d5524","#5c3a21"];
 const JOBS = [
@@ -424,16 +434,24 @@ const JOBS = [
   { name: "Marine Biologist", place: P.aquarium, wage: 280 },
   { name: "Scientist",     place: P.science,    wage: 310 },
   { name: "Market Farmer", place: P.farmers,    wage: 145 },
+  { name: "Soldier",       place: P.fort,       wage: 240, military: true },
+  { name: "Army Medic",    place: P.fort,       wage: 300, military: true },
+  { name: "Army Pilot",    place: P.airfield,   wage: 430, military: true },
+  { name: "Army Engineer", place: P.training,   wage: 290, military: true },
+  { name: "Drill Instructor", place: P.fort,    wage: 280, military: true },
 ];
 // every Sim has stats 0-100; they grow from what the Sim actually does
 const SKILLS = ["cooking", "fitness", "smarts", "charisma", "creativity"];
 const SKILL_LABEL = { cooking: "Cooking", fitness: "Fitness", smarts: "Smarts", charisma: "Charisma", creativity: "Creativity" };
 const SKILL_COLOR = { cooking: "#ff9f43", fitness: "#2fd35f", smarts: "#54c8ff", charisma: "#ff6bcf", creativity: "#c39bff" };
 const JOB_RANKS = ["Trainee", "Junior", "Worker", "Skilled", "Senior", "Expert", "Lead", "Manager", "Master", "Legend"];
+const MILITARY_RANKS = ["Private", "Corporal", "Sergeant", "Lieutenant", "Captain", "Major", "Colonel", "Brigadier", "General", "Supreme Commander"];
+function rankOf(p) { return p.job && p.job.military ? MILITARY_RANKS[p.level - 1] : JOB_RANKS[p.level - 1]; }
+const DUTY_ACTS = ["drill", "patrol", "guard", "ceremony", "help"];
 function jobSkill(job) {
   const n = job.name;
   if (/Chef|Barista|Baker|Scooper|Farmer/.test(n)) return "cooking";
-  if (/Trainer|Yoga|Athlete|Lifeguard|Firefighter|Police|Sailor|Pilot|Conductor|Factory|Mail/.test(n)) return "fitness";
+  if (/Trainer|Yoga|Athlete|Lifeguard|Firefighter|Police|Sailor|Pilot|Conductor|Factory|Mail|Soldier|Drill/.test(n)) return "fitness";
   if (/Artist|Actor|DJ|Guide/.test(n)) return "creativity";
   if (/Clerk|Shopkeeper|Bookseller|Spa|Nurse|Vet|Zookeeper|Ride/.test(n)) return "charisma";
   return "smarts"; // Programmer, Doctor, Teacher, Banker, Scientist...
@@ -457,6 +475,7 @@ function makeStats(trait, age, job) {
   for (const k of SKILLS) st[k] = Math.round(clamp(rr(12, 52) + (age > 30 ? 10 : 0), 5, 82));
   if (trait === "Foodie") st.cooking += 24;
   if (trait === "Athletic") st.fitness += 26;
+  if (trait === "Brave") { st.fitness += 18; st.charisma += 8; }
   if (trait === "Bookworm") st.smarts += 26;
   if (trait === "Social" || trait === "Cheerful") st.charisma += 24;
   if (trait === "Creative") st.creativity += 26;
@@ -470,7 +489,7 @@ function bestSkill(p) {
   for (const k of SKILLS) if (p.stats[k] > p.stats[best]) best = k;
   return best;
 }
-const GOALS = ["save up $5,000","get promoted","make 10 new friends","run a marathon","paint a masterpiece","learn to cook like a pro","buy a bigger house","become famous in town","read 50 books","win the town dance-off","start a little business","swim across Mirror Lake","ride every ride at the amusement park","see a game at the stadium","hike to the Mountain Lookout","visit every animal at the zoo","sail from the harbor","explore the whole huge map"];
+const GOALS = ["save up $5,000","get promoted","make 10 new friends","run a marathon","paint a masterpiece","learn to cook like a pro","buy a bigger house","become famous in town","read 50 books","win the town dance-off","start a little business","swim across Mirror Lake","ride every ride at the amusement park","see a game at the stadium","hike to the Mountain Lookout","visit every animal at the zoo","sail from the harbor","explore the whole huge map","enlist and earn a promotion in the army","become a General at Fort Tiny","march in the big military parade","keep the whole city safe on patrol"];
 
 // needs indexes
 const N_HUNGER = 0, N_ENERGY = 1, N_BLADDER = 2, N_HYGIENE = 3, N_FUN = 4, N_SOCIAL = 5;
@@ -502,7 +521,7 @@ for (let i = 0; i < POP; i++) {
     performance: Math.round(rr(45, 88)),
     pantry: ri(0, 5),          // home-cooked meals waiting in their kitchen
     meals: 0, shifts: 0, promotions: 0, applications: 0,
-    applyJob: null, planCost: 0, planMeal: "", nextJobHunt: 0,
+    applyJob: null, planCost: 0, planMeal: "", nextJobHunt: 0, duty: false, wantMilitary: false,
     speed: rr(155, 235) * (age < 18 ? 1.15 : age > 65 ? 0.75 : 1),
     shirt: pick(SHIRTS), skin: pick(SKINS),
     shift: pick([8, 9, 9, 10, 13]),
@@ -518,6 +537,10 @@ people[0].name = "Maya Rivera"; people[0].age = 28; people[0].job = JOBS[0]; peo
 people[0].stats.cooking = 74; people[0].level = 4; people[0].performance = 68; people[0].pantry = 4;
 people[1].name = "Leo Kim";     people[1].age = 30; people[1].job = JOBS[2]; people[1].trait = "Creative";
 people[1].stats.creativity = 71; people[1].stats.cooking = 58; people[1].level = 3; people[1].pantry = 2;
+people[2].name = "Jordan Blake"; people[2].age = 34; people[2].job = JOBS.find((j) => j.name === "Soldier");
+people[2].trait = "Brave"; people[2].stats.fitness = 84; people[2].stats.charisma = 66;
+people[2].level = 5; people[2].performance = 72; people[2].pantry = 3; people[2].money = 900;
+people[2].goal = "become a General at Fort Tiny";
 
 // ---------- game state ----------
 let day = 1, hour = 9.5;               // starts Monday 9:30 AM
@@ -560,6 +583,13 @@ const ACTS = {
   play:    { label: "Playing",       need: N_FUN,     rate: 60,  hours: 1.4, also: [N_SOCIAL, 45] },
   learn:   { label: "Exploring & learning", need: N_FUN, rate: 55, hours: 1.7 },
   relax:   { label: "Relaxing",      need: N_FUN,     rate: 45,  hours: 1.5, also: [N_ENERGY, 12] },
+  drill:   { label: "Training & drills", need: N_FUN, rate: 40,  hours: 3.5, also: [N_SOCIAL, 18] },
+  patrol:  { label: "On patrol",     need: N_FUN,     rate: 30,  hours: 3.5, also: [N_SOCIAL, 22] },
+  guard:   { label: "Guard duty",    need: N_FUN,     rate: 18,  hours: 3.5 },
+  ceremony:{ label: "Flag ceremony", need: N_SOCIAL,  rate: 55,  hours: 2.5, also: [N_FUN, 25] },
+  help:    { label: "Helping in an emergency", need: N_SOCIAL, rate: 45, hours: 3, also: [N_FUN, 20] },
+  parade:  { label: "Marching in the parade", need: N_FUN, rate: 70, hours: 2, also: [N_SOCIAL, 40] },
+  watchParade: { label: "Watching the parade", need: N_FUN, rate: 65, hours: 2, also: [N_SOCIAL, 35] },
 };
 
 function doorOf(place) { return { x: place.x + place.w / 2 + rr(-14, 14), y: place.y + place.h + 10 }; }
@@ -571,6 +601,9 @@ function spotIn(place) {
   if (k === "pier") return { x: rr(place.x + 45, place.x + place.w - 90), y: place.y + place.h / 2 + rr(-34, 34) };
   if (k === "airport") return { x: rr(place.x + 30, place.x + 185), y: rr(place.y + 35, place.y + place.h - 35) };
   if (k === "station") return { x: rr(place.x + 35, place.x + place.w - 35), y: rr(place.y + 85, place.y + place.h - 30) };
+  if (k === "fort") return { x: rr(place.x + place.w * 0.26, place.x + place.w * 0.74), y: rr(place.y + place.h * 0.46, place.y + place.h - 45) };
+  if (k === "airfield") return { x: rr(place.x + 45, place.x + place.w - 45), y: rr(place.y + place.h * 0.62, place.y + place.h - 40) };
+  if (k === "memorial" || k === "training") return { x: rr(place.x + 40, place.x + place.w - 40), y: rr(place.y + 75, place.y + place.h - 40) };
   return { x: rr(place.x + 30, place.x + place.w - 30), y: rr(place.y + 42, place.y + place.h - 30) };
 }
 
@@ -582,7 +615,7 @@ function nearestRoad(v, roads) {
 function sendTo(p, place, act, thought) {
   if (p.inside) { p.inside.count--; const d = doorOf(p.inside); p.x = d.x; p.y = d.y; p.inside = null; }
   if (p.atOutdoor) { p.atOutdoor.count--; p.atOutdoor = null; }
-  p.dest = place; p.act = act; p.thought = thought; p.planCost = 0; p.planMeal = "";
+  p.dest = place; p.act = act; p.thought = thought; p.planCost = 0; p.planMeal = ""; p.duty = false;
   const t = place.inside ? doorOf(place) : spotIn(place);
   p.tx = t.x; p.ty = t.y; p.state = "walk";
   // route along the streets instead of walking over rooftops
@@ -657,6 +690,8 @@ function getFood(p, urgent) {
   }
   // 4) no food and no money: earn some first.
   if (p.pantry > 0) return sendTo(p, p.home, "cook", "Hungry and broke ($" + p.money + ") — good thing I still have food at home to cook.");
+  if (p.job && p.job.military) return sendDuty(p,
+    "I'm hungry but I only have $" + p.money + " and no food at home — reporting for duty first so my military pay can buy food");
   if (p.job) return sendTo(p, p.job.place, "work",
     "I'm hungry but I only have $" + p.money + " — no food at home either. Working a shift first so I can buy food.");
   return jobHunt(p, "I'm hungry and I only have $" + p.money + " with no food at home, so I need a job to earn money for food");
@@ -669,19 +704,80 @@ function chooseJob(p) {
     let score = p.stats[skill] * 1.25 + job.wage / 9 - distTo(p, job.place) / 85 + rr(0, 22);
     if (p.trait === "Ambitious") score += job.wage / 12;
     if (p.trait === "Lazy") score -= distTo(p, job.place) / 60;
+    if (job.military) { // the army recruits the fit and the brave
+      if (p.trait === "Athletic" || p.trait === "Brave") score += 26;
+      if (p.stats.fitness >= 62) score += 18;
+      if (p.trait === "Lazy") score -= 30;
+    }
     if (score > bestScore) { bestScore = score; best = job; }
   }
   return best;
 }
 function jobHunt(p, reason) {
   if (p.age < 18) return sendTo(p, P.school, "school", "I'm a student — school first, job later.");
+  if (p.job && p.job.military) return sendDuty(p, "I'm a " + rankOf(p) + " in the army — reporting for duty");
   if (p.job) return sendTo(p, p.job.place, "work", "I already work as a " + p.job.name + " — off to my shift.");
-  const job = chooseJob(p), skill = jobSkill(job);
+  const job = p.wantMilitary ? chooseMilitaryJob(p) : chooseJob(p), skill = jobSkill(job);
   p.applyJob = job;
+  if (job.military) return sendTo(p, job.place, "apply",
+    (reason || "I don't have a job") + ". I'm enlisting as a " + job.name + " at " + job.place.label +
+    " — it uses " + SKILL_LABEL[skill] + " and mine is " + Math.round(p.stats[skill]) +
+    ". Heading to the base to sign up (military pay about $" + job.wage + " a shift, and I can earn ranks from Private to General!).");
   sendTo(p, job.place, "apply",
     (reason || "I don't have a job") + ". My best fit is " + job.name + " at " + job.place.label +
     " — it uses " + SKILL_LABEL[skill] + " and mine is " + Math.round(p.stats[skill]) +
     ". Going there to apply (pay is about $" + job.wage + " a shift).");
+}
+function chooseMilitaryJob(p) {
+  let best = null, bestScore = -1e9;
+  for (const job of JOBS) {
+    if (!job.military) continue;
+    const score = p.stats[jobSkill(job)] * 1.25 + job.wage / 9 + rr(0, 18);
+    if (score > bestScore) { bestScore = score; best = job; }
+  }
+  return best;
+}
+function enlist(p, reason) {
+  if (p.age < 18) return sendTo(p, P.school, "school", "I'm too young to enlist — school first, army when I'm grown up.");
+  if (p.job && p.job.military) return sendDuty(p, "I already serve as a " + rankOf(p) + " (" + p.job.name + ") — reporting for duty");
+  const job = chooseMilitaryJob(p), skill = jobSkill(job);
+  p.applyJob = job; p.wantMilitary = true; // if turned away, they train up and sign up again
+  sendTo(p, job.place, "apply",
+    reason + " I'm enlisting as a " + job.name + " at " + job.place.label + " — it uses " +
+    SKILL_LABEL[skill] + " and mine is " + Math.round(p.stats[skill]) +
+    ". Military pay is about $" + job.wage + " a shift, and I can earn ranks from Private all the way to General.");
+}
+// a soldier's duty for this shift: train, patrol, guard, ceremony, or help out
+function sendDuty(p, reason) {
+  const rank = rankOf(p);
+  const nextRank = p.level < 10 ? MILITARY_RANKS[p.level] : null;
+  const r = rnd();
+  let act, dest, thought;
+  if (p.level >= 6 && r < 0.42) {
+    act = "ceremony"; dest = P.fort;
+    thought = reason + ". As a " + rank + " I'm inspecting the troops and leading the flag ceremony on the parade ground.";
+  } else if (hour < 10.5 && r < 0.62) {
+    act = "drill"; dest = rnd() < 0.7 ? P.fort : P.training;
+    thought = reason + ". Morning training drills at " + dest.label + " — my Fitness is " + Math.round(p.stats.fitness) +
+      (nextRank ? " and good training earns my next rank: " + nextRank + "." : " and even a " + rank + " keeps training.");
+  } else if (hour < 15 && r < 0.42) {
+    act = "patrol"; dest = pick(PATROL_SPOTS);
+    thought = reason + ". Patrolling near " + dest.label + " — keeping everyone safe and helping anyone who needs it.";
+  } else if (hour < 15 && r < 0.66) {
+    act = "help"; dest = pick([P.hospital, P.fire, P.police, P.school]);
+    thought = reason + ". The team at " + dest.label + " asked for help, so this " + rank + " is pitching in.";
+  } else if (r < 0.55) {
+    act = "guard"; dest = P.fort;
+    thought = reason + ". Guard duty at Fort Tiny — watching the gate and the watchtowers so the base stays safe.";
+  } else if (r < 0.8) {
+    act = "ceremony"; dest = rnd() < 0.6 ? P.fort : P.memorial;
+    thought = reason + ". Flag ceremony at " + dest.label + " with the whole unit. Standing tall as a " + rank + ".";
+  } else {
+    act = "patrol"; dest = pick(PATROL_SPOTS);
+    thought = reason + ". Evening patrol near " + dest.label + " — a calm city is a happy city.";
+  }
+  sendTo(p, dest, act, thought);
+  p.duty = true;
 }
 function leisure(p) {
   const t = p.trait;
@@ -693,6 +789,7 @@ function leisure(p) {
       [p.home, "rest", "Saving money today — resting at home."],
       [P.forest, "hike", "A free hike in the Pine Forest beats spending."],
       [P.dogpark, "play", "Dog Park is free. Best deal in town."],
+      [P.memorial, "relax", "Memorial Park is peaceful — and free."],
     ];
     const o = pick(free); return sendTo(p, o[0], o[1], o[2]);
   }
@@ -723,6 +820,7 @@ function leisure(p) {
     [P.mountain, "hike", "Climbing up to the Mountain Lookout for the view."],
     [P.castle, "learn", "Exploring the Old Castle like a knight."],
     [P.greenhouse, "relax", "The Greenhouse smells amazing."],
+    [P.memorial, "relax", "A quiet walk in Memorial Park, past the flags."],
     [P.science, "learn", "Science Center! Buttons to press!"],
     [P.toyshop, "shop", "Just looking at the Toy Shop. Just looking."],
     [P.bookstore, "read", "Browsing the Bookstore for a new favourite."],
@@ -739,7 +837,13 @@ function leisure(p) {
   if (t === "Lazy" || t === "Chill") options.push([p.home, "rest", "Home, couch, snacks. Perfect."], [P.park, "park", "A slow stroll sounds good."], [P.beach, "relax", "Napping on Sunny Beach. Bliss."], [P.greenhouse, "relax", "Warm and quiet in the Greenhouse."]);
   if (t === "Creative") options.push([P.studio, "fun", "Feeling inspired — studio time."], [P.park, "park", "Sketching trees in the park."], [P.castle, "learn", "The Old Castle gives me story ideas."], [P.museum, "learn", "Art at the museum, fuel for my brain."]);
   if (t === "Night Owl") options.push([P.nightclub, "dance", "The night is young and so am I."], [P.observatory, "learn", "Stars are out — Observatory time."], [P.arcade, "fun", "Late-night arcade session."]);
-  if (t === "Ambitious" && p.job) options.push([p.job.place, "work", "Extra shift. Promotion, here I come."]);
+  if (t === "Brave") options.push([P.training, "drill", "Obstacle course at the Training Grounds. Easy."], [P.mountain, "hike", "Mountain Lookout — the higher the better."], [P.memorial, "ceremony", "Paying my respects at Memorial Park."]);
+  if (p.job && p.job.military) options.push(
+    [P.memorial, "ceremony", "Off duty, but Memorial Park always deserves a visit."],
+    [P.barracks, "rest", "Off duty — resting up at the barracks."],
+    [P.training, "drill", "Extra training at the obstacle course. Voluntary, believe it or not."]);
+  if (t === "Ambitious" && p.job && p.job.military) options.push([P.training, "drill", "Extra training. That next rank won't earn itself."]);
+  else if (t === "Ambitious" && p.job) options.push([p.job.place, "work", "Extra shift. Promotion, here I come."]);
   // mostly stay in the neighborhood, sometimes cross the whole huge map
   let o;
   if (rnd() < 0.62) {
@@ -758,8 +862,11 @@ function decide(p) {
   if (n[N_ENERGY] < 14) return sendTo(p, p.home, "sleep", "I can barely keep my eyes open. Bed time.");
   if (n[N_HUNGER] < 36) return getFood(p, true); // eat first — a 4-hour shift on an empty stomach is a bad plan
   // work / school schedule
-  if (weekday && p.job && hour >= p.shift - 1 && hour < p.shift + 5 && p.lastWorkDay !== day)
+  const dutyDay = weekday || (p.job && p.job.military && (day - 1) % 7 === 5); // soldiers also serve Saturdays
+  if (dutyDay && p.job && hour >= p.shift - 1 && hour < p.shift + 5 && p.lastWorkDay !== day) {
+    if (p.job.military) return sendDuty(p, "Duty starts soon at Fort Tiny — I'm a " + rankOf(p) + " (" + p.job.name + ")");
     return sendTo(p, p.job.place, "work", "Shift starts soon — off to work as a level " + p.level + " " + p.job.name + " at " + p.job.place.label + ".");
+  }
   if (weekday && p.age < 18 && hour >= 7.5 && hour < 12 && p.lastSchoolDay !== day)
     return sendTo(p, P.school, "school", "School time. Hope there's no maths test.");
   // night
@@ -798,6 +905,7 @@ function decide(p) {
     }
   }
   // broke? earn money instead of spending it
+  if (p.money < 25 && p.job && p.job.military) return sendDuty(p, "Wallet's nearly empty ($" + p.money + ") — extra duty earns military pay");
   if (p.money < 25 && p.job) return sendTo(p, p.job.place, "work", "Wallet's nearly empty ($" + p.money + ") — picking up an extra shift to earn money.");
   if (p.money < 25 && !p.job && p.age >= 18 && hour >= 7 && hour < 21) return jobHunt(p, "I only have $" + p.money + " and no job, so earning money comes first");
   leisure(p);
@@ -813,6 +921,26 @@ function arrive(p) {
     p.x = rr(place.x + 8, place.x + place.w - 8);
     p.y = rr(place.y + 8, place.y + place.h - 8);
   } else { p.atOutdoor = place; place.count++; }
+  if (place === P.fort && p.atOutdoor) { // soldiers line up properly at the base
+    const cx = place.x + place.w / 2;
+    if (p.act === "drill" || p.act === "parade") { // formation rows on the parade ground
+      const slot = p.id % 112;
+      p.x = place.x + 128 + (slot % 14) * 21 + ((p.id * 7) % 9 - 4);
+      p.y = place.y + 218 + Math.floor(slot / 14) * 23 + ((p.id * 11) % 7 - 3);
+    } else if (p.act === "guard") { // gate + watchtower posts
+      const posts = [[cx - 58, place.y + place.h - 26], [cx + 58, place.y + place.h - 26],
+        [place.x + 40, place.y + 40], [place.x + place.w - 40, place.y + 40],
+        [place.x + 40, place.y + place.h - 40], [place.x + place.w - 40, place.y + place.h - 40]];
+      const post = posts[p.id % posts.length];
+      p.x = post[0] + ((p.id * 13) % 17 - 8); p.y = post[1] + ((p.id * 17) % 13 - 6);
+    } else if (p.act === "ceremony") { // ring around the flag pole
+      const a = (p.id % 40) / 40 * Math.PI * 2, rad = 56 + (p.id % 3) * 32;
+      p.x = cx + Math.cos(a) * rad; p.y = place.y + 152 + Math.abs(Math.sin(a)) * rad * 0.6;
+    } else if (p.act === "watchParade") { // crowd along the parade-ground edges
+      p.x = place.x + 34 + (p.id % 2) * (place.w - 68) + ((p.id * 7) % 21 - 10);
+      p.y = place.y + 190 + (p.id % 9) * 26;
+    }
+  }
   const cost = p.act === "buyMeal" ? (p.planCost || 16) : p.act === "groceries" ? GROCERY_PRICE : def.cost;
   if (cost && p.money >= cost) { p.money -= cost; treasury += Math.round(cost * 0.2); }
   if (p.act === "cook") {
@@ -820,31 +948,45 @@ function arrive(p) {
     else { p.actLeft = p.actTotal = 0.25; p.thought = "Wait — my kitchen is empty! I need groceries or a bought meal."; }
   }
   if (p.act === "apply" && p.applyJob)
-    p.thought = "I'm at " + place.label + " applying to be a " + p.applyJob.name + ". My " +
-      SKILL_LABEL[jobSkill(p.applyJob)] + " is " + Math.round(p.stats[jobSkill(p.applyJob)]) + " — fingers crossed!";
-  if (p.act === "work") p.lastWorkDay = day;
+    p.thought = p.applyJob.military
+      ? "I'm at " + place.label + " signing up to enlist as a " + p.applyJob.name + ". My " +
+        SKILL_LABEL[jobSkill(p.applyJob)] + " is " + Math.round(p.stats[jobSkill(p.applyJob)]) + " — standing tall, fingers crossed!"
+      : "I'm at " + place.label + " applying to be a " + p.applyJob.name + ". My " +
+        SKILL_LABEL[jobSkill(p.applyJob)] + " is " + Math.round(p.stats[jobSkill(p.applyJob)]) + " — fingers crossed!";
+  if (p.act === "work" || p.duty) p.lastWorkDay = day;
   if (p.act === "school") p.lastSchoolDay = day;
 }
 
 function finishAct(p) {
   const act = p.act;
-  if (act === "work" && p.job) {
-    const skill = jobSkill(p.job);
+  const isDuty = p.job && (act === "work" || (p.duty && DUTY_ACTS.indexOf(act) >= 0));
+  if (isDuty) {
+    const skill = act === "work" ? jobSkill(p.job)
+      : (act === "ceremony" || act === "help") ? "charisma" : "fitness";
     const mood = moodOf(p);
     // good needs + good skill = better performance; exhausted Sims slip
     p.performance = clamp(p.performance + 2.5 + p.stats[skill] / 22 + (mood - 45) / 12 + rr(0, 3), 0, 100);
     const wage = Math.round(p.job.wage * (1 + (p.level - 1) * 0.18) * (0.85 + p.performance / 220));
     p.money += wage; treasury += Math.round(wage * 0.1);
-    p.shifts++; gainSkill(p, skill, rr(0.5, 1.1));
-    p.memory = "Earned $" + wage + " working as a level " + p.level + " " + p.job.name +
-      " (performance " + Math.round(p.performance) + "%).";
+    p.shifts++; gainSkill(p, skill, act === "drill" ? rr(0.7, 1.4) : rr(0.5, 1.1));
+    p.memory = p.job.military
+      ? "Finished " + ACTS[act].label.toLowerCase() + " as a " + rankOf(p) + " (" + p.job.name + "). Earned $" + wage +
+        " military pay (performance " + Math.round(p.performance) + "%)."
+      : "Earned $" + wage + " working as a level " + p.level + " " + p.job.name +
+        " (performance " + Math.round(p.performance) + "%).";
     if (p.performance >= 100 && p.level < 10) {
       p.level++; p.promotions++; p.performance = 55;
       const bonus = 60 * p.level; p.money += bonus;
-      p.memory = "PROMOTED to level " + p.level + " " + p.job.name + " (" + JOB_RANKS[p.level - 1] + ")! Bonus $" + bonus + ".";
-      p.thought = "I got promoted! Level " + p.level + " " + p.job.name + " now — and a $" + bonus + " bonus!";
+      if (p.job.military) {
+        p.memory = "PROMOTED to " + rankOf(p) + "! (level " + p.level + " " + p.job.name + ") Bonus $" + bonus + ".";
+        p.thought = "I earned a promotion — I'm a " + rankOf(p) + " now! And a $" + bonus + " bonus. The unit is proud of me.";
+        if (p === selected || rnd() < 0.04) log("🎖️ " + p.name + " was promoted to " + rankOf(p) + " at Fort Tiny!");
+      } else {
+        p.memory = "PROMOTED to level " + p.level + " " + p.job.name + " (" + JOB_RANKS[p.level - 1] + ")! Bonus $" + bonus + ".";
+        p.thought = "I got promoted! Level " + p.level + " " + p.job.name + " now — and a $" + bonus + " bonus!";
+        if (p === selected || rnd() < 0.04) log("🎉 " + p.name + " was promoted to level " + p.level + " " + p.job.name + "!");
+      }
       burst(p.x, p.y, 34, ["#ffd166", "#b6ff5e", "#ffffff"], 24, 95);
-      if (p === selected || rnd() < 0.04) log("🎉 " + p.name + " was promoted to level " + p.level + " " + p.job.name + "!");
     }
   } else if (act === "apply" && p.applyJob) {
     const job = p.applyJob, skill = jobSkill(job);
@@ -852,7 +994,14 @@ function finishAct(p) {
     const chance = clamp(0.34 + p.stats[skill] / 190 + p.stats.charisma / 420 + (p.trait === "Ambitious" ? 0.06 : 0), 0.3, 0.93);
     gainSkill(p, "charisma", rr(0.3, 0.7));
     if (rnd() < chance) {
-      p.job = job; p.level = 1; p.performance = 55; p.applyJob = null; p.lastWorkDay = -1;
+      p.job = job; p.level = 1; p.performance = 55; p.applyJob = null; p.lastWorkDay = -1; p.wantMilitary = false;
+      if (job.military) {
+        p.memory = "Enlisted as a Private (" + job.name + ") at " + job.place.label + "! First rank earned, many more to go.";
+        if (p === selected || rnd() < 0.05) log("🎖️ " + p.name + " enlisted as a " + job.name + " at Fort Tiny!");
+        if (hour >= 7 && hour < 19)
+          return sendDuty(p, "I ENLISTED! I'm a Private " + job.name + " now — first duty, right away");
+        return sendTo(p, p.home, "rest", "I ENLISTED! I'm a Private " + job.name + " at Fort Tiny. First duty tomorrow — home to celebrate and polish my boots.");
+      }
       p.memory = "Got hired as a " + job.name + " at " + job.place.label + " after applying in person!";
       if (p === selected || rnd() < 0.05) log("💼 " + p.name + " got a job as a " + job.name + " at " + job.place.label + "!");
       if (hour >= 7 && hour < 19)
@@ -860,9 +1009,15 @@ function finishAct(p) {
       return sendTo(p, p.home, "rest", "I GOT THE JOB! I'm a " + job.name + " at " + job.place.label + ". First shift tomorrow — home to celebrate.");
     }
     p.applyJob = null; p.nextJobHunt = totalHours() + rr(2.5, 6);
-    p.memory = "Applied to be a " + job.name + " at " + job.place.label + " but didn't get it. Will try somewhere else.";
-    p.thought = "I didn't get the " + job.name + " job. That's okay — I'll build my " + SKILL_LABEL[skill] + " and apply somewhere else soon.";
-    if (p === selected) log("📝 " + p.name + " didn't get the " + job.name + " job — they'll try again.");
+    if (job.military) {
+      p.memory = "Tried to enlist as a " + job.name + " at " + job.place.label + " but didn't pass this time. Training up and trying again.";
+      p.thought = "I didn't pass enlistment this time. That's okay — I'll build my " + SKILL_LABEL[skill] + " and sign up again soon. Fort Tiny, I'll be back!";
+      if (p === selected) log("📝 " + p.name + " didn't pass enlistment yet — they'll train and try again.");
+    } else {
+      p.memory = "Applied to be a " + job.name + " at " + job.place.label + " but didn't get it. Will try somewhere else.";
+      p.thought = "I didn't get the " + job.name + " job. That's okay — I'll build my " + SKILL_LABEL[skill] + " and apply somewhere else soon.";
+      if (p === selected) log("📝 " + p.name + " didn't get the " + job.name + " job — they'll try again.");
+    }
   } else if (act === "groceries") {
     p.pantry += GROCERY_MEALS;
     p.memory = "Bought groceries at " + p.dest.label + " — now I have " + p.pantry + " home meals ready.";
@@ -890,6 +1045,16 @@ function finishAct(p) {
   } else if (act === "fun" && (p.dest === P.studio || p.dest === P.theater || p.dest === P.cinema)) {
     gainSkill(p, "creativity", rr(0.6, 1.2));
     p.memory = "Made something creative at " + p.dest.label + ". Creativity " + Math.round(p.stats.creativity) + ".";
+  } else if (act === "drill" || act === "parade") {
+    gainSkill(p, "fitness", rr(0.6, 1.2));
+    p.memory = act === "parade" ? "Marched in the military parade at Fort Tiny. The crowd cheered!"
+      : "Trained at " + p.dest.label + ". Fitness " + Math.round(p.stats.fitness) + " now.";
+  } else if (act === "ceremony") {
+    gainSkill(p, "charisma", rr(0.5, 1));
+    p.memory = "Took part in the flag ceremony at " + p.dest.label + ". Stood tall with everyone.";
+  } else if (act === "watchParade") {
+    gainSkill(p, "charisma", rr(0.3, 0.7));
+    p.memory = "Watched the soldiers march in the parade at Fort Tiny. Very impressive!";
   } else if (act === "shop") {
     p.memory = "Went shopping at " + p.dest.label + ". Wallet: $" + p.money + ".";
   } else if (act === "ride") p.memory = "Rode the roller coaster at the Amusement Park. Screamed a lot.";
@@ -1228,6 +1393,125 @@ worldCanvas.width = W; worldCanvas.height = H;
       c.fillStyle = "#8e5a2e"; roundRect(p.x + 24, p.y + p.h - 46, 150, 34, 8); c.fill(); // station house
       c.fillStyle = "#ffffff"; c.font = "800 19px 'Trebuchet MS', sans-serif"; c.textAlign = "center";
       c.fillText("STATION", p.x + 99, p.y + p.h - 23);
+    } else if (p.kind === "fort") {
+      c.fillStyle = "#8a945f"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.strokeStyle = "#6b7248"; c.lineWidth = 11; // perimeter wall
+      roundRect(p.x + 11, p.y + 11, p.w - 22, p.h - 22, 20); c.stroke();
+      for (const [tx, ty] of [[p.x + 30, p.y + 30], [p.x + p.w - 30, p.y + 30], [p.x + 30, p.y + p.h - 30], [p.x + p.w - 30, p.y + p.h - 30]]) {
+        c.fillStyle = "#7a8452"; c.beginPath(); c.arc(tx, ty, 24, 0, 7); c.fill(); // watchtowers
+        c.fillStyle = "#4f5a33"; c.beginPath(); c.arc(tx, ty, 14, 0, 7); c.fill();
+        c.fillStyle = "#ffd166"; c.beginPath(); c.arc(tx, ty, 4.5, 0, 7); c.fill();
+      }
+      for (let i = 0; i < 3; i++) { // barracks blocks along the top
+        const bx = p.x + 46 + i * 152;
+        c.fillStyle = "rgba(0,0,0,0.2)"; roundRect(bx + 4, p.y + 40, 132, 66, 8); c.fill();
+        c.fillStyle = "#a8ad7d"; roundRect(bx, p.y + 36, 132, 66, 8); c.fill();
+        c.fillStyle = "#5f6b3f"; roundRect(bx + 6, p.y + 42, 120, 36, 6); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.75)";
+        for (let wx = bx + 14; wx < bx + 118; wx += 26) c.fillRect(wx, p.y + 86, 13, 10);
+      }
+      c.fillStyle = "#d9c9a0"; roundRect(p.x + 102, p.y + 182, p.w - 204, p.h - 228, 14); c.fill(); // parade ground
+      c.strokeStyle = "rgba(255,255,255,0.8)"; c.lineWidth = 3;
+      for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(p.x + 118, p.y + 216 + i * 40); c.lineTo(p.x + p.w - 118, p.y + 216 + i * 40); c.stroke(); }
+      c.strokeStyle = "#e8e8e8"; c.lineWidth = 5; c.lineCap = "round"; // flag pole + flag
+      c.beginPath(); c.moveTo(cx, p.y + 182); c.lineTo(cx, p.y + 116); c.stroke();
+      c.fillStyle = "#3f7a3a"; c.beginPath();
+      c.moveTo(cx + 3, p.y + 116); c.lineTo(cx + 52, p.y + 128); c.lineTo(cx + 3, p.y + 142); c.closePath(); c.fill();
+      c.fillStyle = "#ffd166"; c.beginPath(); c.arc(cx + 17, p.y + 129, 5.5, 0, 7); c.fill();
+      c.fillStyle = "#5a6b3a"; // jeeps by the gate
+      for (const jx of [p.x + 52, p.x + p.w - 112]) {
+        roundRect(jx, p.y + p.h - 74, 60, 27, 7); c.fill();
+        c.fillStyle = "#42502a"; roundRect(jx + 14, p.y + p.h - 86, 32, 16, 5); c.fill();
+        c.fillStyle = "#2e2e2e";
+        c.beginPath(); c.arc(jx + 13, p.y + p.h - 46, 8, 0, 7); c.arc(jx + 47, p.y + p.h - 46, 8, 0, 7); c.fill();
+        c.fillStyle = "#5a6b3a";
+      }
+      c.strokeStyle = "#ffffff"; c.lineWidth = 4; // helipad
+      c.beginPath(); c.arc(p.x + p.w - 62, p.y + 262, 40, 0, 7); c.stroke();
+      c.fillStyle = "#ffffff"; c.font = "800 34px 'Trebuchet MS', sans-serif"; c.textAlign = "center";
+      c.fillText("H", p.x + p.w - 62, p.y + 274);
+      c.strokeStyle = "#e8d8a8"; c.lineWidth = 5; // hurdle lane down the left
+      for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(p.x + 42, p.y + 210 + i * 42); c.lineTo(p.x + 84, p.y + 210 + i * 42); c.stroke(); }
+      tree(p.x + 62, p.y + 150, 14); tree(p.x + p.w - 62, p.y + 150, 14);
+    } else if (p.kind === "airfield") {
+      c.fillStyle = "#9aa88a"; c.fillRect(p.x, p.y, p.w, p.h);
+      for (let i = 0; i < 3; i++) { // hangars
+        const hx = p.x + 36 + i * 158;
+        c.fillStyle = "#7a8452"; roundRect(hx, p.y + 40, 138, 92, 34); c.fill();
+        c.fillStyle = "#5f6b3f"; roundRect(hx + 12, p.y + 54, 114, 66, 26); c.fill();
+        c.fillStyle = "rgba(255,255,255,0.55)"; c.fillRect(hx + 24, p.y + 66, 90, 10);
+      }
+      c.fillStyle = "#4a4f57"; roundRect(p.x + 18, p.y + 196, p.w - 36, 92, 10); c.fill(); // runway
+      c.strokeStyle = "#ffffff"; c.lineWidth = 4; c.setLineDash([24, 18]);
+      c.beginPath(); c.moveTo(p.x + 34, p.y + 242); c.lineTo(p.x + p.w - 34, p.y + 242); c.stroke(); c.setLineDash([]);
+      c.fillStyle = "#ffffff";
+      for (let i = 0; i < 4; i++) { c.fillRect(p.x + 30, p.y + 208 + i * 20, 34, 9); c.fillRect(p.x + p.w - 64, p.y + 208 + i * 20, 34, 9); }
+      for (const [px, py, col] of [[p.x + 140, p.y + 368, "#5a6b3a"], [p.x + 356, p.y + 392, "#7a8452"]]) { // army planes
+        c.fillStyle = col; c.beginPath(); c.ellipse(px, py, 54, 14, 0, 0, 7); c.fill();
+        c.beginPath(); c.moveTo(px - 8, py); c.lineTo(px + 18, py - 42); c.lineTo(px + 32, py - 42); c.lineTo(px + 15, py); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(px - 8, py); c.lineTo(px + 18, py + 42); c.lineTo(px + 32, py + 42); c.lineTo(px + 15, py); c.closePath(); c.fill();
+        c.fillStyle = "#ffd166"; c.beginPath(); c.arc(px - 30, py, 6, 0, 7); c.fill();
+        c.fillStyle = "#3a4a5a"; c.beginPath(); c.ellipse(px + 34, py, 13, 8, 0, 0, 7); c.fill();
+      }
+      c.fillStyle = "#e8e0c8"; c.fillRect(p.x + p.w - 58, p.y + 128, 16, 62); // control tower
+      c.fillStyle = "#3a7bd5"; roundRect(p.x + p.w - 70, p.y + 102, 40, 30, 6); c.fill();
+      c.fillStyle = "#c94f30"; c.beginPath(); // windsock
+      c.moveTo(p.x + 52, p.y + 330); c.lineTo(p.x + 92, p.y + 338); c.lineTo(p.x + 52, p.y + 348); c.closePath(); c.fill();
+    } else if (p.kind === "memorial") {
+      c.fillStyle = "#5da868"; c.fillRect(p.x, p.y, p.w, p.h);
+      c.fillStyle = "#e8d8a8";
+      c.fillRect(cx - 26, p.y + 14, 52, p.h - 28);
+      c.fillRect(p.x + 14, cy - 26, p.w - 28, 52);
+      c.fillStyle = "#b8b0a0"; roundRect(cx - 44, cy - 30, 88, 66, 8); c.fill(); // statue pedestal
+      c.fillStyle = "#8a8272"; roundRect(cx - 34, cy - 40, 68, 16, 5); c.fill();
+      c.fillStyle = "#d9b84c"; // golden soldier statue
+      c.beginPath(); c.arc(cx, cy - 66, 11, 0, 7); c.fill();
+      roundRect(cx - 9, cy - 56, 18, 30, 6); c.fill();
+      c.fillRect(cx - 20, cy - 50, 8, 24); c.fillRect(cx + 12, cy - 50, 8, 24);
+      for (let i = 0; i < 5; i++) { // flag row
+        const fx = p.x + 62 + i * 99;
+        c.strokeStyle = "#e8e8e8"; c.lineWidth = 4;
+        c.beginPath(); c.moveTo(fx, p.y + 108); c.lineTo(fx, p.y + 44); c.stroke();
+        c.fillStyle = i % 2 ? "#3f7a3a" : "#c94f30";
+        c.beginPath(); c.moveTo(fx + 2, p.y + 44); c.lineTo(fx + 38, p.y + 53); c.lineTo(fx + 2, p.y + 64); c.closePath(); c.fill();
+      }
+      const fc2 = ["#ff6bcf", "#ffd166", "#ffffff", "#ff8fa3"];
+      for (let i = 0; i < 130; i++) { // flower beds
+        c.fillStyle = pick(fc2);
+        c.beginPath(); c.arc(rr(p.x + 26, p.x + p.w - 26), pick([rr(p.y + 130, p.y + 170), rr(p.y + p.h - 70, p.y + p.h - 28)]), 3.4, 0, 7); c.fill();
+      }
+      for (const [bx, by] of [[p.x + 90, cy - 78], [p.x + p.w - 140, cy - 78], [p.x + 90, cy + 58], [p.x + p.w - 140, cy + 58]]) {
+        c.fillStyle = "#8a6a45"; roundRect(bx, by, 52, 13, 5); c.fill(); // benches
+      }
+      tree(p.x + 58, p.y + 210, 16); tree(p.x + p.w - 58, p.y + 210, 16);
+      tree(p.x + 58, p.y + p.h - 110, 15); tree(p.x + p.w - 58, p.y + p.h - 110, 15);
+    } else if (p.kind === "training") {
+      c.fillStyle = "#7fae5f"; c.fillRect(p.x, p.y, p.w, p.h);
+      for (let i = 0; i < 4; i++) { // dirt lanes
+        c.fillStyle = i % 2 ? "#c9b088" : "#bfa87e";
+        c.fillRect(p.x + 36 + i * 82, p.y + 66, 62, p.h - 140);
+      }
+      c.strokeStyle = "#ffffff"; c.lineWidth = 5; // hurdles
+      for (let lane = 0; lane < 4; lane++) for (let i = 0; i < 5; i++) {
+        const hy = p.y + 120 + i * 62;
+        c.beginPath(); c.moveTo(p.x + 44 + lane * 82, hy); c.lineTo(p.x + 90 + lane * 82, hy); c.stroke();
+      }
+      c.fillStyle = "#8a6a4a"; roundRect(p.x + p.w - 118, p.y + 66, 84, 230, 10); c.fill(); // climbing wall
+      const holdCols = ["#ff5d5d", "#ffd166", "#54c8ff", "#2fd35f", "#ff6bcf"];
+      for (let i = 0; i < 42; i++) {
+        c.fillStyle = pick(holdCols);
+        c.beginPath(); c.arc(rr(p.x + p.w - 106, p.x + p.w - 46), rr(p.y + 80, p.y + 284), 5, 0, 7); c.fill();
+      }
+      c.fillStyle = "#7a5a38"; c.beginPath(); c.ellipse(cx - 40, p.y + p.h - 58, 130, 34, 0, 0, 7); c.fill(); // mud pit
+      c.strokeStyle = "#3a3a3a"; c.lineWidth = 7; // tire run
+      for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(p.x + 66 + i * 44, p.y + p.h - 118, 15, 0, 7); c.stroke(); }
+      for (let i = 0; i < 3; i++) { // tents
+        const tx = p.x + p.w - 88, ty = p.y + 348 + i * 4;
+        c.fillStyle = ["#5a6b3a", "#7a8452", "#4f5a33"][i];
+        c.beginPath(); c.moveTo(tx - 42 + i * 8, ty + 34); c.lineTo(tx + i * 8, ty - 26); c.lineTo(tx + 42 + i * 8, ty + 34); c.closePath(); c.fill();
+      }
+      c.fillStyle = "#8a6a45"; c.fillRect(p.x + 30, p.y + 30, 12, 44); // watchtower
+      c.fillStyle = "#5f6b3f"; roundRect(p.x + 14, p.y + 12, 46, 26, 6); c.fill();
     } else {
       c.fillStyle = p.color; c.fillRect(p.x, p.y, p.w, p.h);
     }
@@ -1263,8 +1547,8 @@ worldCanvas.width = W; worldCanvas.height = H;
   // street names
   c.fillStyle = "rgba(255,255,255,0.78)"; c.font = "700 19px 'Trebuchet MS', sans-serif"; c.textAlign = "center";
   const streetNames = ["M A P L E   S T R E E T", "S U N S E T   A V E N U E", "L A K E S I D E   R O A D", "H A R B O R   B O U L E V A R D"];
-  ROADS_Y.forEach((y, i) => { c.fillText(streetNames[i], 1050, y + 7); c.fillText(streetNames[i], 3150, y + 7); });
-  const aveNames = ["OAK AVENUE", "PINE AVENUE", "ELM AVENUE", "BIRCH AVENUE", "CEDAR AVENUE"];
+  ROADS_Y.forEach((y, i) => { c.fillText(streetNames[i], 1050, y + 7); c.fillText(streetNames[i], 3150, y + 7); c.fillText(streetNames[i], 4760, y + 7); });
+  const aveNames = ["OAK AVENUE", "PINE AVENUE", "ELM AVENUE", "BIRCH AVENUE", "CEDAR AVENUE", "FORT AVENUE"];
   ROADS_X.forEach((x, i) => {
     c.save(); c.translate(x + 7, i % 2 ? 2100 : 900); c.rotate(-Math.PI / 2);
     c.fillText(aveNames[i].split("").join(" "), 0, 0); c.restore();
@@ -1316,6 +1600,17 @@ worldCanvas.width = W; worldCanvas.height = H;
       c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 4;
       for (let x = p.x + 34; x < p.x + p.w - 14; x += 34) { c.beginPath(); c.moveTo(x, p.y + 12); c.lineTo(x, p.y + p.h - 42); c.stroke(); }
       for (let i = 0; i < 22; i++) tree(rr(p.x + 26, p.x + p.w - 26), rr(p.y + 30, p.y + p.h - 56), rr(8, 13));
+    } else if (p.kind === "barracks") {
+      c.fillStyle = "rgba(255,255,255,0.35)";
+      for (let i = 0; i < 4; i++) c.fillRect(p.x + 30, p.y + 46 + i * 62, p.w - 60, 22); // bunk rows on the roof
+      c.fillStyle = "#ffd166"; // gold star
+      c.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? 17 : 40;
+        const sx = p.x + p.w / 2 + Math.cos(a) * rad, sy = p.y + p.h / 2 - 34 + Math.sin(a) * rad;
+        if (i === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+      }
+      c.closePath(); c.fill();
     }
     label(p, p.x + p.w / 2, p.y + p.h / 2 - 4, 24);
   }
@@ -1328,8 +1623,8 @@ worldCanvas.width = W; worldCanvas.height = H;
 })();
 // small copy for the minimap (cheap to redraw)
 const miniCanvas = document.createElement("canvas");
-miniCanvas.width = 440; miniCanvas.height = 300;
-miniCanvas.getContext("2d").drawImage(worldCanvas, 0, 0, 440, 300);
+miniCanvas.width = 512; miniCanvas.height = 300;
+miniCanvas.getContext("2d").drawImage(worldCanvas, 0, 0, 512, 300);
 
 // ---------- camera + canvas ----------
 const canvas = document.getElementById("game");
@@ -1440,7 +1735,7 @@ function draw(now) {
 
   // the 10,000 tiny people (only those on screen)
   let bubbles = 0;
-  const BUBBLE = { cook: "🍳", buyMeal: "🍔", eat: "🍔", groceries: "🛒", apply: "💼", work: "⭐" };
+  const BUBBLE = { cook: "🍳", buyMeal: "🍔", eat: "🍔", groceries: "🛒", apply: "💼", work: "⭐", drill: "🫡", patrol: "🛡️", guard: "🛡️", ceremony: "🎖️", help: "🤝", parade: "🎖️" };
   for (let i = 0; i < POP; i++) {
     const p = people[i];
     if (p.inside) continue;                       // indoors = hidden, counted in badge
@@ -1455,17 +1750,25 @@ function draw(now) {
       ctx.globalAlpha = 1;
       continue;
     }
+    const soldier = p.job && p.job.military;
     const bob = p.state === "walk" ? Math.abs(Math.sin(t * 9 + p.phase)) * 2.2
-              : p.act === "dance" ? Math.abs(Math.sin(t * 7 + p.phase)) * 5 : 0;
+              : p.act === "dance" ? Math.abs(Math.sin(t * 7 + p.phase)) * 5
+              : (p.act === "parade" || p.act === "drill") ? Math.abs(Math.sin(t * 8 + p.phase)) * 2.4 : 0;
     const sway = p.act === "dance" ? Math.sin(t * 7 + p.phase) * 3 : 0;
     const px = p.x + sway, py = p.y - bob;
     if (detailed) {
       ctx.fillStyle = "rgba(0,0,0,0.2)";
       ctx.beginPath(); ctx.ellipse(p.x, p.y + 7, 6, 2.6, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = p.shirt;
+      ctx.fillStyle = soldier ? "#5a6b3a" : p.shirt; // army uniform
       ctx.beginPath(); ctx.roundRect(px - 4.6, py - 3, 9.2, 10, 3.5); ctx.fill();
       ctx.fillStyle = p.skin;
       ctx.beginPath(); ctx.arc(px, py - 7.5, 4.6, 0, 7); ctx.fill();
+      if (soldier) { // army cap, plus a gold stripe for officers (Captain and up)
+        ctx.fillStyle = "#3f4d2a";
+        ctx.beginPath(); ctx.arc(px, py - 8.4, 5, Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.fillRect(px - 5.8, py - 8.8, 11.6, 2);
+        if (p.level >= 5) { ctx.fillStyle = "#ffd166"; ctx.fillRect(px - 4.6, py - 0.6, 9.2, 1.9); }
+      }
       if (p.act === "dance") { // arms up!
         ctx.strokeStyle = p.skin; ctx.lineWidth = 2.4; ctx.lineCap = "round";
         ctx.beginPath();
@@ -1474,8 +1777,9 @@ function draw(now) {
         ctx.stroke();
       }
     } else {
-      ctx.fillStyle = p.shirt; ctx.fillRect(px - 3.4, py - 3, 6.8, 8.5);
+      ctx.fillStyle = soldier ? "#5a6b3a" : p.shirt; ctx.fillRect(px - 3.4, py - 3, 6.8, 8.5);
       ctx.fillStyle = p.skin; ctx.fillRect(px - 3, py - 9.4, 6, 6);
+      if (soldier) { ctx.fillStyle = "#3f4d2a"; ctx.fillRect(px - 3.6, py - 11.4, 7.2, 2.6); }
     }
     // visible plan bubble: food, groceries, job hunting, work
     if (detailed && bubbles < 130 && BUBBLE[p.act] && (p.state === "walk" || p.act === "apply")) {
@@ -1588,6 +1892,7 @@ function log(msg) {
   if (feedLines.length > 4) feedLines.pop();
   feedEl.innerHTML = feedLines.map((s) => "<div>" + s + "</div>").join("");
 }
+log("🎖️ Fort Tiny is open — Sims can enlist, train, patrol and earn ranks!");
 log("🧠 Smart Sims: cook, buy food, get jobs!");
 log("Hungry? They cook or buy an affordable meal.");
 log("No job? They apply where their stats fit.");
@@ -1618,9 +1923,11 @@ function moodFace(m) {
 function updatePanel() {
   const p = selected;
   $("avatar").textContent = p.name[0];
-  $("avatar").style.background = p.shirt;
+  $("avatar").style.background = p.job && p.job.military ? "#5a6b3a" : p.shirt;
+  $("avatar").style.color = p.job && p.job.military ? "#ffffff" : "#06351a";
   $("simName").textContent = p.name;
   const jobTxt = p.age < 18 ? "Student at Sunny School"
+    : p.job && p.job.military ? "🎖️ " + rankOf(p) + " · " + p.job.name + " at " + p.job.place.label
     : p.job ? "Level " + p.level + " " + p.job.name + " (" + JOB_RANKS[p.level - 1] + ") at " + p.job.place.label
     : "No job yet — job hunting";
   $("simSub").textContent = "Age " + p.age + " · " + p.trait + " · " + jobTxt;
@@ -1643,6 +1950,14 @@ function updatePanel() {
     $("jobCard").innerHTML = "<b>Student</b> at Sunny School · Happiness <b>" + happy + "%</b><br>" +
       "Kitchen meals at home: <b>" + p.pantry + "</b> · Meals eaten: <b>" + p.meals + "</b><br>" +
       "Best stat: <b>" + SKILL_LABEL[bestSkill(p)] + " " + Math.round(p.stats[bestSkill(p)]) + "</b> — school grows Smarts.";
+  } else if (p.job && p.job.military) {
+    const wage = Math.round(p.job.wage * (1 + (p.level - 1) * 0.18));
+    $("jobCard").innerHTML = "🎖️ <b>" + rankOf(p) + "</b> · Level " + p.level + " " + p.job.name + " at " + p.job.place.label + "<br>" +
+      "Performance <b>" + Math.round(p.performance) + "%</b> — reach 100% to earn the next rank" +
+      (p.level < 10 ? " (<b>" + MILITARY_RANKS[p.level] + "</b>)" : " — top rank!") +
+      '<div class="bar"><div class="fill" style="width:' + Math.round(p.performance) + '%"></div></div>' +
+      "Military pay ≈ <b>$" + wage + "/shift</b> · Duties done: <b>" + p.shifts + "</b> · Promotions: <b>" + p.promotions + "</b><br>" +
+      "Money: <b>$" + p.money.toLocaleString() + "</b> · Kitchen meals: <b>" + p.pantry + "</b> · Meals eaten: <b>" + p.meals + "</b> · Happiness: <b>" + happy + "%</b>";
   } else if (p.job) {
     const wage = Math.round(p.job.wage * (1 + (p.level - 1) * 0.18));
     $("jobCard").innerHTML = "<b>Level " + p.level + " " + p.job.name + "</b> · " + JOB_RANKS[p.level - 1] + " at " + p.job.place.label + "<br>" +
@@ -1664,16 +1979,17 @@ function updatePanel() {
 }
 
 function refreshStats() {
-  let alive = 0, working = 0, out = 0, moodSum = 0, employed = 0, adults = 0, eating = 0, hunting = 0;
+  let alive = 0, working = 0, out = 0, moodSum = 0, employed = 0, adults = 0, eating = 0, hunting = 0, soldiers = 0;
   for (let i = 0; i < POP; i++) {
     const p = people[i];
     if (p.state === "dead") continue;
     alive++; moodSum += moodOf(p);
     if (!p.inside) out++;
     if (p.age >= 18) { adults++; if (p.job) employed++; }
+    if (p.job && p.job.military) soldiers++;
     if (p.act === "cook" || p.act === "buyMeal" || p.act === "eat" || p.act === "groceries") eating++;
     if (p.act === "apply") hunting++;
-    if (p.state === "act" && p.act === "work") working++;
+    if (p.state === "act" && (p.act === "work" || p.duty)) working++;
   }
   aliveCount = alive; workingCount = working; outCount = out;
   avgMood = alive ? moodSum / alive : 0;
@@ -1686,6 +2002,7 @@ function refreshStats() {
   $("statMood").textContent = Math.round(avgMood) + "%";
   $("statOutVal").textContent = eating.toLocaleString() + " · " + hunting.toLocaleString();
   $("statJobsVal").textContent = adults ? Math.round(employed / adults * 100) + "%" : "—";
+  $("statSoldiersVal").textContent = soldiers.toLocaleString();
   updatePanel();
 }
 
@@ -1755,6 +2072,23 @@ function cityParty() {
   toast("🎉 City party! Everyone to the Stadium!");
   log("🎉 CITY PARTY — everyone to the Stadium!");
 }
+function militaryParade() {
+  let soldiers = 0, watchers = 0;
+  for (const p of people) {
+    if (p.state === "dead") continue;
+    if (p.job && p.job.military) {
+      sendTo(p, P.fort, "parade", "PARADE DAY at Fort Tiny! Marching in formation as a " + rankOf(p) + ". Heads high!");
+      p.memory = "Marched in the great military parade at Fort Tiny.";
+      soldiers++;
+    } else {
+      sendTo(p, P.fort, "watchParade", "The god called a military parade at Fort Tiny — going to watch the soldiers march!");
+      watchers++;
+    }
+  }
+  burst(P.fort.x + P.fort.w / 2, P.fort.y + P.fort.h / 2, 160, ["#ffd166", "#7a8a4f", "#ffffff", "#3f7a3a"], 240, 120);
+  toast("🎖️ Military parade! " + soldiers.toLocaleString() + " soldiers marching, " + watchers.toLocaleString() + " Sims watching.");
+  log("🎖️ MILITARY PARADE — everyone to Fort Tiny!");
+}
 function callHome() {
   let n = 0;
   for (const p of people) {
@@ -1787,6 +2121,7 @@ document.querySelectorAll("#godbar button").forEach((btn) => {
   btn.addEventListener("click", () => {
     const pw = btn.dataset.power;
     if (pw === "party") return cityParty();
+    if (pw === "parade") return militaryParade();
     if (pw === "home") return callHome();
     if (pw === "arrivals") return newArrivals();
     power = pw;
@@ -1810,7 +2145,7 @@ function selectAt(wx, wy) {
     selected = best;
     if (window.innerWidth <= 900) $("panel").classList.remove("collapsed");
     updatePanel();
-    toast("Selected " + best.name + " — " + (best.job ? "Level " + best.level + " " + best.job.name : best.age < 18 ? "Student" : "Job hunting") +
+    toast("Selected " + best.name + " — " + (best.job && best.job.military ? "🎖️ " + rankOf(best) + " " + best.job.name : best.job ? "Level " + best.level + " " + best.job.name : best.age < 18 ? "Student" : "Job hunting") +
       ", best stat " + SKILL_LABEL[bestSkill(best)] + " " + Math.round(best.stats[bestSkill(best)]) + ".");
   }
 }
@@ -1822,7 +2157,12 @@ document.querySelectorAll("[data-send]").forEach((btn) => {
     if (k === "food") { p.needs[N_HUNGER] = Math.min(p.needs[N_HUNGER], 40); getFood(p, true); }
     if (k === "job") {
       if (p.job) return toast(p.name + " already works as a level " + p.level + " " + p.job.name + " at " + p.job.place.label + ".");
-      p.nextJobHunt = 0; jobHunt(p, "The god told me to get a job, and honestly I need one");
+      p.nextJobHunt = 0; p.wantMilitary = false; jobHunt(p, "The god told me to get a job, and honestly I need one");
+    }
+    if (k === "enlist") {
+      if (p.age < 18) return toast(p.name + " is too young to enlist — school first, army at 18.");
+      if (p.job && p.job.military) return toast(p.name + " already serves as a " + rankOf(p) + " (" + p.job.name + ") at Fort Tiny.");
+      enlist(p, p.job ? "The god told me to enlist, so I'm leaving my " + p.job.name + " job if the army takes me." : "The god told me to enlist, and honestly it sounds amazing.");
     }
     if (k === "groceries") {
       if (p.money < GROCERY_PRICE) return toast(p.name + " only has $" + p.money + " — groceries cost $" + GROCERY_PRICE + ". They need a job or a shift first.");
@@ -1830,7 +2170,8 @@ document.querySelectorAll("[data-send]").forEach((btn) => {
     }
     if (k === "home") sendTo(p, p.home, "rest", "The god sent me home.");
     if (k === "work") {
-      if (p.job) sendTo(p, p.job.place, "work", "The god sent me to work. Fine. FINE.");
+      if (p.job && p.job.military) sendDuty(p, "The god sent me on duty — yes, sir!");
+      else if (p.job) sendTo(p, p.job.place, "work", "The god sent me to work. Fine. FINE.");
       else if (p.age < 18) sendTo(p, P.school, "school", "The god sent me to school.");
       else { p.nextJobHunt = 0; jobHunt(p, "The god sent me to work, but I have no job yet — so I'm going to get one"); }
     }
